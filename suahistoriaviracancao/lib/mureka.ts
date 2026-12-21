@@ -1,14 +1,14 @@
 const API_URL = "https://api.mureka.ai";
 
 // Modelo econômico explícito (letra -> música). Configurável por env
-// para trocar sem novo deploy de código: MUREKA_MODEL=O2 (padrão),
-// V8, V9 etc. Evita o "auto", que pode cair num modelo mais caro.
+// para trocar sem novo deploy de código: MUREKA_MODEL=mureka-o2 (padrão),
+// mureka-7.6 etc. Evita o "auto", que pode cair num modelo mais caro.
 // OBS: não passamos parâmetro de quantidade (n/num_songs) porque não
 // há confirmação de que a API aceite esse campo neste endpoint;
 // enviar campo desconhecido poderia quebrar a geração. Se a conta
 // gerar 2 versões por chamada, confirmar na documentação da Mureka
 // antes de adicionar o parâmetro.
-const MODELO = process.env.MUREKA_MODEL || "O2";
+const MODELO = process.env.MUREKA_MODEL || "mureka-o2";
 
 // Remove markdown simples (**, *, #, `, >) que a IA às vezes coloca
 // no título/letra. Conservador: não altera palavras nem estrutura,
