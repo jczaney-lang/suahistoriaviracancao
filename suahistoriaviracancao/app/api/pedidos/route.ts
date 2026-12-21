@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { gerarMusicaMureka } from "@/lib/mureka";
+import { gerarMusicaMureka, limparMarkdown } from "@/lib/mureka";
 
 // Limite antiabuso: prévias gratuitas por e-mail em 24h.
 const MAX_PEDIDOS_24H = 3;
@@ -126,7 +126,7 @@ Retorne apenas a letra da música.
     }
 
     const resultadoIA = await respostaIA.json();
-    const letra = resultadoIA.choices?.[0]?.message?.content ?? "";
+    const letra = limparMarkdown(resultadoIA.choices?.[0]?.message?.content ?? "");
 
     // ---------------------------------------------------------------
     // 3. INICIA A MÚSICA NA MUREKA SEM ESPERAR TERMINAR.

@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { consultarMusica, extrairAudioUrl, statusMureka } from "@/lib/mureka";
+import { consultarMusica, extrairAudioUrl, limparMarkdown, statusMureka } from "@/lib/mureka";
 
 // Se o pedido ainda está gerando, consulta a Mureka UMA vez (sem polling
 // no servidor) e atualiza o banco. Quem chama de novo é o front, a cada
@@ -62,7 +62,7 @@ export function pedidoPublico(pedido: any) {
 
   return {
     id: pedido.id,
-    letra: pedido.letra || "",
+    letra: limparMarkdown(pedido.letra || ""),
     estilo: pedido.estilo || "",
     status: pedido.status || "gerando",
     audio_status: pedido.audio_status || "",
