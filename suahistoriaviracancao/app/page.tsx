@@ -6,6 +6,7 @@ import Demonstracao from "./components/Demonstracao";
 import Formulario from "./components/Formulario";
 import Depoimentos from "./components/Depoimentos";
 import Footer from "./components/Footer";
+import PerguntasFrequentes from "./components/PerguntasFrequentes";
 
 export default function Home() {
   return (
@@ -17,6 +18,7 @@ export default function Home() {
       <Demonstracao />
       <Formulario />
       <Depoimentos />
+      <PerguntasFrequentes />
       <Footer />
     </>
   );

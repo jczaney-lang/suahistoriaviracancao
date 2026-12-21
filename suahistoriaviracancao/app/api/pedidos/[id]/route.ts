@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { atualizarStatusPedido, pedidoPublico } from "@/lib/pedido";
 
+// Consulta do pedido pelo front (polling leve). Atualiza o status na
+// Mureka se ainda estiver gerando e devolve só os campos públicos:
+// nada de dados pessoais nem URL do áudio completo antes do pagamento.
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -13,12 +17,10 @@ export async function GET(
     .eq("id", id)
     .single();
 
-  if (error) {
-    return NextResponse.json(
-      { error: error.message },
-      { status: 404 }
-    );
+  if (error || !data) {
+    return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
   }
 
-  return NextResponse.json(data);
+  const pedido = await atualizarStatusPedido(data);
+  return NextResponse.json(pedidoPublico(pedido));
 }

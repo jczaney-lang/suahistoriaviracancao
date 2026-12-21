@@ -1,333 +1,171 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import {
-  gerarMusicaMureka,
-  consultarMusica,
-} from "@/lib/mureka";
+import { gerarMusicaMureka } from "@/lib/mureka";
+
+// Limite antiabuso: prévias gratuitas por e-mail em 24h.
+const MAX_PEDIDOS_24H = 3;
 
 export async function POST(req: Request) {
   try {
     const dados = await req.json();
 
-    console.log("================================");
-    console.log("NOVO PEDIDO RECEBIDO");
-    console.log("DESTINATÁRIO:", dados.destinatario);
-    console.log(
-      "NOME HOMENAGEADO:",
-      dados.nomeHomenageado
-    );
-    console.log("OCASIÃO:", dados.ocasiao);
-    console.log("ESTILO:", dados.estilo);
-    console.log("VOZ:", dados.voz);
-    console.log("================================");
+    const email = String(dados.email || "").trim().toLowerCase();
+    // O formulário envia "homenageado"; aceitar também o nome antigo.
+    const nomeHomenageado = String(
+      dados.homenageado ?? dados.nomeHomenageado ?? ""
+    ).trim();
 
-    // =====================================================
-    // 1. SALVA O PEDIDO NO SUPABASE
-    //
-    // voz e nomeHomenageado ainda não são enviados para
-    // o banco para não exigir novas colunas no Supabase.
-    // =====================================================
+    // ---------------------------------------------------------------
+    // 0. ANTIABUSO: no máximo 3 pedidos/prévias por e-mail em 24h.
+    //    Se a consulta falhar (ex.: coluna created_at ausente),
+    //    não bloqueia o cliente legítimo.
+    // ---------------------------------------------------------------
+    if (email) {
+      try {
+        const desde = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const { count, error } = await supabase
+          .from("pedidos")
+          .select("id", { count: "exact", head: true })
+          .eq("email", email)
+          .gte("created_at", desde);
 
-    const dadosParaBanco = {
-      nome: dados.nome,
-      email: dados.email,
-      whatsapp: dados.whatsapp,
-      destinatario: dados.destinatario,
-      ocasiao: dados.ocasiao,
-      estilo: dados.estilo,
-      historia: dados.historia,
-    };
+        if (!error && (count ?? 0) >= MAX_PEDIDOS_24H) {
+          return NextResponse.json(
+            {
+              sucesso: false,
+              mensagem:
+                "Você já criou algumas prévias hoje. Para criar outra música, fale com a gente no WhatsApp 24 99825-3606 ou tente novamente amanhã.",
+            },
+            { status: 429 }
+          );
+        }
+      } catch {
+        // Consulta de limite indisponível: segue o fluxo normalmente.
+      }
+    }
 
+    // ---------------------------------------------------------------
+    // 1. SALVA O PEDIDO
+    // ---------------------------------------------------------------
     const { data: pedido, error } = await supabase
       .from("pedidos")
-      .insert([dadosParaBanco])
+      .insert([
+        {
+          nome: dados.nome,
+          email,
+          whatsapp: dados.whatsapp,
+          destinatario: dados.destinatario,
+          ocasiao: dados.ocasiao,
+          estilo: dados.estilo,
+          historia: dados.historia,
+        },
+      ])
       .select()
       .single();
 
     if (error) {
-      console.error("ERRO SUPABASE:", error);
-
+      console.error("Erro ao salvar pedido:", error.message);
       return NextResponse.json(
-        {
-          sucesso: false,
-          mensagem: error.message,
-        },
+        { sucesso: false, mensagem: "Não foi possível registrar seu pedido. Tente novamente." },
         { status: 500 }
       );
     }
 
-    console.log("PEDIDO SALVO:", pedido);
-
-    // =====================================================
-    // 2. MONTA O PROMPT
-    // =====================================================
-
-    const nomeHomenageado =
-      dados.nomeHomenageado?.trim() || "";
-
-    const identificacaoHomenageado =
-      nomeHomenageado
-        ? `Nome da pessoa homenageada: ${nomeHomenageado}`
-        : "Não foi informado nome para a pessoa homenageada.";
-
+    // ---------------------------------------------------------------
+    // 2. GERA A LETRA (rápido, cabe na requisição)
+    // ---------------------------------------------------------------
     const prompt = `
 Você é um compositor profissional especializado em transformar
 histórias reais em músicas emocionantes, naturais e personalizadas.
 
-IMPORTANTE:
-
-O nome informado no campo "Nome do comprador" NÃO é o nome da
-pessoa homenageada.
-
-NUNCA coloque o nome do comprador na letra apenas porque ele
-fez a compra.
-
-Use somente as informações relacionadas à música para criar
-a composição.
+IMPORTANTE: o nome do comprador NÃO é o nome da pessoa homenageada.
+Nunca coloque o nome do comprador na letra só porque ele fez a compra.
 
 DADOS PARA A COMPOSIÇÃO:
-
-Para quem é a música:
-${dados.destinatario}
-
-${identificacaoHomenageado}
-
-Ocasião:
-${dados.ocasiao}
-
-Estilo musical:
-${dados.estilo}
-
-Voz escolhida:
-${dados.voz}
+Para quem é a música: ${dados.destinatario}
+${
+  nomeHomenageado
+    ? `Nome da pessoa homenageada: ${nomeHomenageado} (pode usar na letra de forma natural)`
+    : "Nome da pessoa homenageada não informado: NÃO invente nenhum nome."
+}
+Ocasião: ${dados.ocasiao}
+Estilo musical: ${dados.estilo}
+Voz escolhida: ${dados.voz}
 
 História:
 ${dados.historia}
 
-INSTRUÇÕES:
-
-Crie uma música completa, emocionante e natural.
-
-A música deve parecer escrita especialmente para essa história,
-e não uma letra genérica.
-
-Se o nome da pessoa homenageada tiver sido informado, você pode
-utilizá-lo de maneira natural na letra.
-
-Se o nome da pessoa homenageada NÃO tiver sido informado,
-NÃO invente nenhum nome.
-
-O campo "Para quem é a música" indica a relação ou destinatário,
-como pai, mãe, esposa, marido, filho, amigo, tio etc.
-
-Não transforme automaticamente essa relação em um nome próprio.
-
-O nome do comprador nunca deve aparecer na música, a menos que
-ele também esteja explicitamente identificado na história como
-parte importante da homenagem.
-
-Considere o estilo musical escolhido:
-
-${dados.estilo}
-
-Considere também que a voz escolhida será:
-
-${dados.voz}
-
-A letra deve respeitar o clima e a emoção da ocasião:
-
-${dados.ocasiao}
-
-Estrutura obrigatória:
-
-- Título
-- Verso 1
-- Refrão
-- Verso 2
-- Ponte
-- Refrão Final
-
+Crie uma música completa e emocionante, feita para essa história,
+não uma letra genérica. Respeite o estilo, a voz e o clima da ocasião.
+Estrutura obrigatória: Título, Verso 1, Refrão, Verso 2, Ponte, Refrão Final.
 Retorne apenas a letra da música.
 `;
 
-    console.log("PROMPT ENVIADO PARA A IA:");
-    console.log(prompt);
-
-    // =====================================================
-    // 3. CHAMA A OPENAI
-    // =====================================================
-
-    const respostaIA = await fetch(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        },
-        body: JSON.stringify({
-          model: "gpt-4.1-mini",
-          messages: [
-            {
-              role: "user",
-              content: prompt,
-            },
-          ],
-          temperature: 0.8,
-        }),
-      }
-    );
+    const respostaIA = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.8,
+      }),
+    });
 
     if (!respostaIA.ok) {
-      const erro = await respostaIA.text();
-
-      console.error("ERRO OPENAI:", erro);
-
+      console.error("Erro OpenAI (HTTP", respostaIA.status, ")");
       return NextResponse.json(
         {
           sucesso: false,
-          mensagem: erro,
+          mensagem: "Não conseguimos criar a letra agora. Tente novamente em instantes.",
         },
-        { status: respostaIA.status }
+        { status: 502 }
       );
     }
 
     const resultadoIA = await respostaIA.json();
+    const letra = resultadoIA.choices?.[0]?.message?.content ?? "";
 
-    const letra =
-      resultadoIA.choices?.[0]?.message?.content ?? "";
+    // ---------------------------------------------------------------
+    // 3. INICIA A MÚSICA NA MUREKA SEM ESPERAR TERMINAR.
+    //    Antes havia polling de até 150s aqui dentro, o que estourava
+    //    o timeout da Vercel e devolvia o cliente ao formulário sem
+    //    erro. Agora salvamos o task_id e o front consulta o status
+    //    em GET /api/pedidos/[id] até ficar pronto.
+    // ---------------------------------------------------------------
+    let taskId = "";
+    let status = "gerando";
 
-    console.log("LETRA GERADA:");
-    console.log(letra);
-
-    // =====================================================
-    // 4. GERA A MÚSICA NA MUREKA
-    // =====================================================
-
-    let musica = await gerarMusicaMureka(
-      letra,
-      dados.estilo
-    );
-
-    let previewUrl = musica.wav_url || "";
-
-    // =====================================================
-    // 5. AGUARDA A PRÉVIA DA MÚSICA
-    // =====================================================
-
-    for (let tentativa = 1; tentativa <= 30; tentativa++) {
-      if (previewUrl) break;
-
-      console.log(
-        `Tentativa ${tentativa} de buscar a prévia...`
-      );
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, 5000)
-      );
-
-      const resultado = await consultarMusica(
-        musica.id
-      );
-
-      console.log("RESULTADO COMPLETO:");
-      console.log(
-        JSON.stringify(resultado, null, 2)
-      );
-
-      previewUrl =
-        resultado.url ??
-        resultado.wav_url ??
-        resultado.data?.url ??
-        resultado.data?.wav_url ??
-        resultado.result?.url ??
-        resultado.result?.wav_url ??
-        resultado.song?.url ??
-        resultado.song?.wav_url ??
-        resultado.choices?.[0]?.url ??
-        resultado.choices?.[0]?.wav_url ??
-        "";
-
-      console.log(
-        "PREVIEW ENCONTRADA:",
-        previewUrl
-      );
-
-      musica = resultado;
+    try {
+      const musica = await gerarMusicaMureka(letra, dados.estilo);
+      taskId = musica?.id || musica?.data?.id || "";
+      if (!taskId) status = "erro";
+    } catch (error) {
+      console.error("Erro ao iniciar música:", String(error));
+      status = "erro";
     }
 
-    console.log("MUREKA:");
-    console.log(musica);
-
-    console.log(
-      "PREVIEW URL:",
-      previewUrl
-    );
-
-    console.log(
-      "MÚSICA COMPLETA:",
-      JSON.stringify(musica, null, 2)
-    );
-
-    // =====================================================
-    // 6. ATUALIZA O PEDIDO
-    // =====================================================
-
-    const { error: erroUpdate } = await supabase
+    await supabase
       .from("pedidos")
-      .update({
-        letra,
-        status: "gerando",
-        task_id: musica.id,
-        audio_status: musica.status,
-        preview_url: previewUrl,
-      })
+      .update({ letra, status, task_id: taskId || null, audio_status: status })
       .eq("id", pedido.id);
 
-    if (erroUpdate) {
-      console.error(
-        "ERRO UPDATE:",
-        erroUpdate
-      );
-    } else {
-      console.log(
-        "PEDIDO ATUALIZADO COM SUCESSO"
-      );
-    }
-
-    // =====================================================
-    // 7. RETORNA PARA O FRONT
-    // =====================================================
-
-    const resposta = {
+    return NextResponse.json({
       sucesso: true,
-      mensagem:
-        "Pedido recebido com sucesso!",
+      mensagem: "Pedido recebido com sucesso!",
       pedido_id: pedido.id,
       letra,
-      preview_url: previewUrl,
-    };
-
-    console.log(
-      "=== RETORNO PARA O FRONT ==="
-    );
-
-    console.log(
-      JSON.stringify(resposta, null, 2)
-    );
-
-    return NextResponse.json(resposta);
+      status,
+      // A prévia é servida pela rota própria quando ficar pronta;
+      // a URL completa do áudio nunca vai para o navegador aqui.
+      preview_url: "",
+    });
   } catch (error) {
-    console.error(
-      "ERRO GERAL:",
-      error
-    );
-
+    console.error("Erro geral ao criar pedido:", String(error));
     return NextResponse.json(
-      {
-        sucesso: false,
-        mensagem: String(error),
-      },
+      { sucesso: false, mensagem: "Erro inesperado. Tente novamente." },
       { status: 500 }
     );
   }

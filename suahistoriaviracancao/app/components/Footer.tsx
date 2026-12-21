@@ -39,6 +39,11 @@ export default function Footer() {
             Transformamos histórias reais em músicas inesquecíveis para
             eternizar momentos especiais.
           </p>
+          <p style={{ color: "#bbb", maxWidth: "400px", lineHeight: 1.7 }}>
+            Letra e prévia gratuitas — você só paga se gostar. Se a música
+            não for entregue após o pagamento, devolvemos seu dinheiro.
+            Dúvidas? WhatsApp 24 99825-3606.
+          </p>
         </div>
 
         <div
@@ -62,6 +67,19 @@ export default function Footer() {
 
           <a href="#pedido" style={link}>
             Fazer pedido
+          </a>
+
+          <a href="#perguntas" style={link}>
+            Perguntas frequentes
+          </a>
+
+          <a
+            href="https://wa.me/5524998253606"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={link}
+          >
+            WhatsApp: 24 99825-3606
           </a>
         </div>
       </div>

@@ -48,6 +48,7 @@ export default function Formulario() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [pedidoId, setPedidoId] = useState("");
+  const [statusGeracao, setStatusGeracao] = useState("");
 
   async function enviarPedido(e: React.FormEvent) {
     e.preventDefault();
@@ -115,13 +116,6 @@ export default function Formulario() {
 
       const resultado = await resposta.json();
 
-      console.log("================================");
-      console.log("RESULTADO COMPLETO:", resultado);
-      console.log("PEDIDO_ID:", resultado.pedido_id);
-      console.log("ESTILO ENVIADO:", formulario.estilo);
-      console.log("VOZ ENVIADA:", formulario.voz);
-      console.log("HOMENAGEADO:", formulario.homenageado);
-      console.log("================================");
 
       if (!resultado.sucesso) {
         alert(
@@ -134,10 +128,11 @@ export default function Formulario() {
       setLetra(resultado.letra || "");
       setPreviewUrl(resultado.preview_url || "");
       setPedidoId(resultado.pedido_id || "");
+      setStatusGeracao(resultado.status || "gerando");
     } catch (error) {
       console.error("ERRO AO ENVIAR PEDIDO:", error);
 
-      alert("Erro ao enviar o pedido.");
+      alert("Não conseguimos enviar seu pedido agora. Verifique sua conexão e tente novamente — suas informações continuam preenchidas.");
     } finally {
       setCarregando(false);
     }
@@ -598,6 +593,7 @@ export default function Formulario() {
               letra={letra}
               previewUrl={previewUrl}
               pedidoId={pedidoId}
+              statusInicial={statusGeracao}
             />
           )}
         </div>

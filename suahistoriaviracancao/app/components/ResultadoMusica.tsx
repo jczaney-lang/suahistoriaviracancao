@@ -2,263 +2,157 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FaCopy, FaMusic } from "react-icons/fa";
+import { PRECO_FORMATADO } from "@/lib/preco";
 
 type Props = {
   letra: string;
   previewUrl: string;
   pedidoId: string;
+  statusInicial?: string;
 };
 
 export default function ResultadoMusica({
   letra,
   previewUrl,
   pedidoId,
+  statusInicial,
 }: Props) {
-  console.log("RESULTADO MUSICA RENDERIZOU");
-
   const audioRef = useRef<HTMLAudioElement>(null);
-
   const [bloqueado, setBloqueado] = useState(false);
   const [statusPagamento, setStatusPagamento] = useState("pendente");
   const [audioUrl, setAudioUrl] = useState("");
+  const [previa, setPrevia] = useState(previewUrl);
+  const [status, setStatus] = useState(statusInicial || "gerando");
+  const [erro, setErro] = useState("");
+  const [tentando, setTentando] = useState(false);
 
-  // ============================================================
-  // CONSULTA O PEDIDO PERIODICAMENTE
-  // ============================================================
-
+  // Consulta o pedido até a música ficar pronta, dar erro ou pagar.
   useEffect(() => {
-    console.log("USEEFFECT INICIOU");
-    console.log("pedidoId:", pedidoId);
-
     if (!pedidoId) return;
+    let ativo = true;
 
-    const verificarPedido = async () => {
+    const verificar = async () => {
       try {
-        const resposta = await fetch(
-          `/api/pedidos/${pedidoId}`,
-          {
-            cache: "no-store",
-          }
-        );
-
-        if (!resposta.ok) {
-          console.error("Erro ao buscar pedido.");
-          return;
-        }
-
+        const resposta = await fetch(`/api/pedidos/${pedidoId}`, {
+          cache: "no-store",
+        });
+        if (!resposta.ok || !ativo) return;
         const pedido = await resposta.json();
+        if (!ativo) return;
 
-        console.log(
-          "PEDIDO:",
-          JSON.stringify(pedido, null, 2)
-        );
-
-        console.log(
-          "STATUS DO PAGAMENTO:",
-          pedido.pagamento_status
-        );
-
-        console.log(
-          "AUDIO URL:",
-          pedido.audio_url
-        );
-
-        setStatusPagamento(
-          pedido.pagamento_status || "pendente"
-        );
-
-        if (pedido.audio_url) {
-          setAudioUrl(pedido.audio_url);
-        }
-      } catch (e) {
-        console.error(
-          "Erro ao consultar pedido:",
-          e
-        );
+        setStatus(pedido.status || "gerando");
+        setStatusPagamento(pedido.pagamento_status || "pendente");
+        if (pedido.preview_url) setPrevia(pedido.preview_url);
+        if (pedido.audio_url) setAudioUrl(pedido.audio_url);
+      } catch {
+        // Falha de rede momentânea: a próxima consulta tenta de novo.
       }
     };
 
-    // Consulta imediatamente
-    verificarPedido();
-
-    // Depois continua verificando
-    const intervalo = setInterval(
-      verificarPedido,
-      3000
-    );
-
+    verificar();
+    const intervalo = setInterval(verificar, 4000);
     return () => {
+      ativo = false;
       clearInterval(intervalo);
     };
   }, [pedidoId]);
 
-  // ============================================================
-  // COPIAR LETRA
-  // ============================================================
+  async function tentarNovamente() {
+    setTentando(true);
+    setErro("");
+    try {
+      const resposta = await fetch(`/api/pedidos/${pedidoId}/gerar`, {
+        method: "POST",
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) {
+        setErro(dados.error || dados.mensagem || "Não conseguimos reiniciar a geração.");
+        return;
+      }
+      setStatus(dados.status || "gerando");
+    } catch {
+      setErro("Falha de conexão. Tente novamente.");
+    } finally {
+      setTentando(false);
+    }
+  }
 
   function copiar() {
     navigator.clipboard.writeText(letra);
     alert("Letra copiada!");
   }
 
-  // ============================================================
-  // BAIXAR MÚSICA COMPLETA
-  // ============================================================
-
   function baixarMusica() {
-    if (!audioUrl) {
-      alert(
-        "A música completa ainda não está pronta."
-      );
-      return;
-    }
-
-    console.log(
-      "⬇️ BAIXANDO MÚSICA:",
-      audioUrl
-    );
-
+    if (!audioUrl) return;
     const link = document.createElement("a");
-
     link.href = audioUrl;
     link.download = "Minha-Musica.mp3";
-
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   }
 
-  // ============================================================
-  // PAGAMENTO STRIPE
-  // ============================================================
-
   async function pagar() {
-    console.log(
-      "PEDIDO ID RECEBIDO:",
-      pedidoId
-    );
-
     try {
-      const resposta = await fetch(
-        "/api/stripe/checkout",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            pedidoId,
-          }),
-        }
-      );
-
+      const resposta = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pedidoId }),
+      });
       const dados = await resposta.json();
-
       if (dados.url) {
         window.location.href = dados.url;
       } else {
-        alert(
-          "Erro ao iniciar pagamento."
-        );
+        alert(dados.error || "Erro ao iniciar pagamento.");
       }
-    } catch (erro) {
-      console.error(erro);
-
-      alert(
-        "Erro ao conectar ao Stripe."
-      );
+    } catch {
+      alert("Erro ao conectar ao pagamento. Tente novamente.");
     }
   }
 
-  // ============================================================
-  // LIMITA PRÉVIA A 30 SEGUNDOS
-  // ============================================================
-
+  // Trava visual extra da prévia (a limitação real é no servidor,
+  // na rota /api/pedidos/[id]/preview).
   function controlarTempo() {
     if (!audioRef.current) return;
-
-    if (
-      audioRef.current.currentTime >= 30 &&
-      !bloqueado
-    ) {
+    if (audioRef.current.currentTime >= 30 && !bloqueado) {
       audioRef.current.pause();
       setBloqueado(true);
     }
   }
 
-  // ============================================================
-  // ORGANIZA A LETRA
-  // ============================================================
-
   const linhas = letra.split("\n");
-
   const titulo = linhas[0];
-
-  const restante = linhas
-    .slice(1)
-    .join("\n");
-
-  // ============================================================
-  // DEFINE QUAL ÁUDIO SERÁ USADO
-  // ============================================================
-
-  const audioParaTocar =
-    statusPagamento === "pago" && audioUrl
-      ? audioUrl
-      : previewUrl;
+  const restante = linhas.slice(1).join("\n");
+  const pago = statusPagamento === "pago";
+  const audioParaTocar = pago && audioUrl ? audioUrl : previa;
 
   return (
     <div
       style={{
         marginTop: 50,
         background: "#111",
-        border:
-          "1px solid rgba(212,175,55,.25)",
+        border: "1px solid rgba(212,175,55,.25)",
         borderRadius: 20,
         padding: 40,
       }}
     >
-      {/* ======================================================
-          CABEÇALHO
-      ====================================================== */}
-
-      <div
-        style={{
-          textAlign: "center",
-          marginBottom: 30,
-        }}
-      >
-        <FaMusic
-          size={42}
-          color="#D4AF37"
-          style={{
-            marginBottom: 15,
-          }}
-        />
-
-        <h2
-          style={{
-            color: "#D4AF37",
-            fontSize: 32,
-            marginBottom: 10,
-          }}
-        >
-          Sua música está pronta!
+      <div style={{ textAlign: "center", marginBottom: 30 }}>
+        <FaMusic size={42} color="#D4AF37" style={{ marginBottom: 15 }} />
+        <h2 style={{ color: "#D4AF37", fontSize: 32, marginBottom: 10 }}>
+          {status === "concluido"
+            ? "Sua música está pronta!"
+            : status === "erro"
+              ? "Tivemos um problema na geração"
+              : "Sua letra está pronta!"}
         </h2>
-
-        <p
-          style={{
-            color: "#bbb",
-            fontSize: 18,
-          }}
-        >
-          Criada exclusivamente para você.
+        <p style={{ color: "#bbb", fontSize: 18 }}>
+          {status === "concluido"
+            ? "Ouça a prévia e desbloqueie a versão completa."
+            : status === "erro"
+              ? "Sua letra foi salva. É só tentar gerar a música novamente."
+              : "Estamos produzindo a música a partir desta letra. Isso leva alguns minutos — pode deixar esta página aberta."}
         </p>
       </div>
-
-      {/* ======================================================
-          LETRA
-      ====================================================== */}
 
       <div
         style={{
@@ -269,29 +163,9 @@ export default function ResultadoMusica({
           whiteSpace: "pre-wrap",
         }}
       >
-        <h3
-          style={{
-            color: "#D4AF37",
-            fontSize: 28,
-            marginBottom: 20,
-          }}
-        >
-          {titulo}
-        </h3>
-
-        <div
-          style={{
-            color: "#eee",
-            fontSize: 18,
-          }}
-        >
-          {restante}
-        </div>
+        <h3 style={{ color: "#D4AF37", fontSize: 28, marginBottom: 20 }}>{titulo}</h3>
+        <div style={{ color: "#eee", fontSize: 18 }}>{restante}</div>
       </div>
-
-      {/* ======================================================
-          BOTÕES / ÁUDIO
-      ====================================================== */}
 
       <div
         style={{
@@ -302,8 +176,6 @@ export default function ResultadoMusica({
           marginTop: 35,
         }}
       >
-        {/* COPIAR LETRA */}
-
         <button
           onClick={copiar}
           style={{
@@ -316,136 +188,118 @@ export default function ResultadoMusica({
             cursor: "pointer",
           }}
         >
-          <FaCopy
-            style={{
-              marginRight: 8,
-            }}
-          />
-
-          📋 Copiar letra
+          <FaCopy style={{ marginRight: 8 }} />
+          Copiar letra
         </button>
 
-        {/* ====================================================
-            PLAYER
-        ==================================================== */}
+        {status === "erro" && (
+          <div style={{ width: "100%", textAlign: "center" }}>
+            {erro && <p style={{ color: "#ff8a80", marginBottom: 15 }}>{erro}</p>}
+            <button
+              onClick={tentarNovamente}
+              disabled={tentando}
+              style={{
+                padding: "16px 30px",
+                background: "#D4AF37",
+                color: "#111",
+                border: "none",
+                borderRadius: 12,
+                fontWeight: 700,
+                cursor: tentando ? "wait" : "pointer",
+              }}
+            >
+              {tentando ? "Reiniciando..." : "Tentar gerar novamente"}
+            </button>
+            <p style={{ color: "#999", marginTop: 15 }}>
+              Se continuar falhando, fale com a gente no WhatsApp 24 99825-3606.
+            </p>
+          </div>
+        )}
 
-        {audioParaTocar ? (
+        {status !== "concluido" && status !== "erro" && (
+          <button
+            disabled
+            style={{
+              padding: "16px 30px",
+              background: "#2a2a2a",
+              color: "#aaa",
+              border: "none",
+              borderRadius: 12,
+              fontWeight: 700,
+            }}
+          >
+            🎵 Produzindo sua música...
+          </button>
+        )}
+
+        {status === "concluido" && audioParaTocar && (
           <>
-            {(
-              !bloqueado ||
-              statusPagamento === "pago"
-            ) && (
+            {(!bloqueado || pago) && (
               <audio
                 ref={audioRef}
                 controls
-                onTimeUpdate={
-                  controlarTempo
-                }
-                style={{
-                  width: "100%",
-                  maxWidth: "500px",
-                }}
+                onTimeUpdate={controlarTempo}
+                style={{ width: "100%", maxWidth: "500px" }}
               >
-                <source
-                  src={audioParaTocar}
-                  type="audio/mpeg"
-                />
-
+                <source src={audioParaTocar} type="audio/mpeg" />
                 Seu navegador não suporta áudio.
               </audio>
             )}
 
-            {/* ==================================================
-                MÚSICA BLOQUEADA APÓS 30 SEGUNDOS
-            ================================================== */}
-
-            {bloqueado &&
-              statusPagamento !== "pago" && (
-                <div
+            {bloqueado && !pago && (
+              <div
+                style={{
+                  width: "100%",
+                  maxWidth: 550,
+                  marginTop: 20,
+                  background: "#1b1b1b",
+                  border: "1px solid #D4AF37",
+                  borderRadius: 16,
+                  padding: 30,
+                  textAlign: "center",
+                }}
+              >
+                <h3 style={{ color: "#D4AF37", marginBottom: 15, fontSize: 28 }}>
+                  ✨ Gostou da sua música?
+                </h3>
+                <p style={{ color: "#ddd", lineHeight: 1.8, marginBottom: 25 }}>
+                  Você ouviu uma prévia exclusiva.
+                  <br />
+                  Desbloqueie agora a versão completa por apenas{" "}
+                  <strong>{PRECO_FORMATADO}</strong>, no Pix ou cartão.
+                </p>
+                <button
+                  onClick={pagar}
                   style={{
-                    width: "100%",
-                    maxWidth: 550,
-                    marginTop: 20,
-                    background: "#1b1b1b",
-                    border:
-                      "1px solid #D4AF37",
-                    borderRadius: 16,
-                    padding: 30,
-                    textAlign: "center",
+                    padding: "18px 35px",
+                    background: "#D4AF37",
+                    color: "#111",
+                    border: "none",
+                    borderRadius: 12,
+                    fontWeight: 700,
+                    fontSize: 18,
+                    cursor: "pointer",
                   }}
                 >
-                  <h3
-                    style={{
-                      color: "#D4AF37",
-                      marginBottom: 15,
-                      fontSize: 28,
-                    }}
-                  >
-                    ✨ Gostou da sua música?
-                  </h3>
+                  🎵 Quero minha música completa
+                </button>
+              </div>
+            )}
 
-                  <p
-                    style={{
-                      color: "#ddd",
-                      lineHeight: 1.8,
-                      marginBottom: 25,
-                    }}
-                  >
-                    Você ouviu uma prévia
-                    exclusiva de 30 segundos.
-                    <br />
-                    Desbloqueie agora a versão
-                    completa por apenas
-                    <strong>
-                      {" "}
-                      R$ 29,90
-                    </strong>.
-                  </p>
-
-                  <button
-                    onClick={pagar}
-                    style={{
-                      padding:
-                        "18px 35px",
-                      background:
-                        "#D4AF37",
-                      color: "#111",
-                      border: "none",
-                      borderRadius: 12,
-                      fontWeight: 700,
-                      fontSize: 18,
-                      cursor: "pointer",
-                    }}
-                  >
-                    🎵 Quero minha música
-                    completa
-                  </button>
-                </div>
-              )}
-
-            {/* ==================================================
-                DOWNLOAD APÓS PAGAMENTO
-            ================================================== */}
-
-            {statusPagamento === "pago" && (
+            {pago && (
               <div
                 style={{
                   width: "100%",
                   display: "flex",
-                  justifyContent:
-                    "center",
+                  justifyContent: "center",
                   marginTop: 10,
                 }}
               >
                 <button
-                  onClick={
-                    baixarMusica
-                  }
+                  onClick={baixarMusica}
                   style={{
-                    padding:
-                      "16px 30px",
-                    background:
-                      "#16a34a",
+                    padding: "16px 30px",
+                    background: "#16a34a",
                     color: "#fff",
                     border: "none",
                     borderRadius: 12,
@@ -454,48 +308,33 @@ export default function ResultadoMusica({
                     fontSize: 16,
                   }}
                 >
-                  ⬇️ Baixar música
-                  completa
+                  ⬇️ Baixar música completa
                 </button>
               </div>
             )}
+
+            {!pago && (
+              <button
+                onClick={pagar}
+                style={{
+                  width: "100%",
+                  maxWidth: "500px",
+                  marginTop: 20,
+                  padding: "16px 30px",
+                  background: "#333",
+                  color: "#D4AF37",
+                  border: "1px solid #D4AF37",
+                  borderRadius: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  fontSize: 16,
+                }}
+              >
+                🔒 Desbloquear música completa — {PRECO_FORMATADO}
+              </button>
+            )}
           </>
-        ) : (
-          <button
-            disabled
-            style={{
-              padding:
-                "16px 30px",
-              background: "#2a2a2a",
-              color: "#888",
-              border: "none",
-              borderRadius: 12,
-              fontWeight: 700,
-            }}
-          >
-            Gerando prévia...
-          </button>
         )}
-        {statusPagamento !== "pago" && (
-  <button
-    onClick={pagar}
-    style={{
-      width: "100%",
-      maxWidth: "500px",
-      marginTop: 20,
-      padding: "16px 30px",
-      background: "#333",
-      color: "#D4AF37",
-      border: "1px solid #D4AF37",
-      borderRadius: 12,
-      fontWeight: 700,
-      cursor: "pointer",
-      fontSize: 16,
-    }}
-  >
-    🔒 Desbloquear música completa
-  </button>
-)}
       </div>
     </div>
   );

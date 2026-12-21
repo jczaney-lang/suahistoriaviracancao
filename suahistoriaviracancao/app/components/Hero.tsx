@@ -1,3 +1,5 @@
+import { PRECO_FORMATADO } from "@/lib/preco";
+
 export default function Hero() {
   return (
     <section
@@ -84,7 +86,7 @@ export default function Hero() {
               lineHeight: 1.1,
             }}
           >
-            R$ 29,90
+            {PRECO_FORMATADO}
           </div>
         </div>
 
@@ -98,7 +100,8 @@ export default function Hero() {
         >
           ✔️ Letra exclusiva<br />
           ✔️ Produção profissional<br />
-          ✔️ Entrega digital
+          ✔️ Entrega digital<br />
+          ✔️ Ouça a prévia antes de pagar
         </div>
 
         <a

@@ -1,28 +1,11 @@
 import { NextResponse } from "next/server";
-import { gerarMusicaMureka } from "@/lib/mureka";
 
-export async function POST(req: Request) {
-  try {
-    const { letra, estilo } = await req.json();
-
-    const resposta = await gerarMusicaMureka(
-      letra,
-      estilo || "pop romântico brasileiro"
-    );
-
-    console.log("RESPOSTA MUREKA:");
-    console.log(JSON.stringify(resposta, null, 2));
-
-    return NextResponse.json(resposta);
-
-  } catch (error: any) {
-    console.error(error);
-
-    return NextResponse.json(
-      {
-        erro: error.message,
-      },
-      { status: 500 }
-    );
-  }
+// Endpoint antigo de teste, aberto e sem autenticação: qualquer pessoa
+// podia gerar música na conta da Mureka de graça. Desativado; a
+// geração acontece só pelo fluxo de pedidos (/api/pedidos).
+export async function POST() {
+  return NextResponse.json(
+    { erro: "Endpoint desativado. Use o formulário de pedidos." },
+    { status: 410 }
+  );
 }

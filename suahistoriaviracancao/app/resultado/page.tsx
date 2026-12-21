@@ -30,7 +30,6 @@ function ConteudoResultado() {
 
         const dados = await resposta.json();
 
-        console.log("🎵 PEDIDO PARA RESULTADO:", dados);
 
         setPedido(dados);
       } catch (error) {
@@ -157,11 +156,8 @@ function ConteudoResultado() {
         <ResultadoMusica
           pedidoId={pedidoId}
           letra={pedido.letra || ""}
-          previewUrl={
-            pedido.preview_url ||
-            pedido.audio_url ||
-            ""
-          }
+          previewUrl={pedido.preview_url || ""}
+          statusInicial={pedido.status || "gerando"}
         />
       </div>
     </main>

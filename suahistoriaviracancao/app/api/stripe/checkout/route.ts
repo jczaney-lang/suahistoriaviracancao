@@ -1,86 +1,72 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-
-const secretKey = process.env.STRIPE_SECRET_KEY;
-
-if (!secretKey) {
-  throw new Error("STRIPE_SECRET_KEY não configurada.");
-}
-
-const stripeMode = secretKey.startsWith("sk_live_")
-  ? "LIVE"
-  : secretKey.startsWith("sk_test_")
-  ? "TEST"
-  : "DESCONHECIDO";
-
-console.log("================================");
-console.log("STRIPE MODE:", stripeMode);
-console.log("STRIPE KEY PREFIX:", secretKey.substring(0, 8));
-console.log("================================");
-
-const stripe = new Stripe(secretKey, {
-  apiVersion: "2026-07-29.dahlia",
-});
+import { PRECO_CENTAVOS } from "@/lib/preco";
 
 export async function POST(req: Request) {
   try {
+    const secretKey = process.env.STRIPE_SECRET_KEY;
+    if (!secretKey) {
+      console.error("STRIPE_SECRET_KEY não configurada.");
+      return NextResponse.json(
+        { error: "Pagamento indisponível no momento." },
+        { status: 500 }
+      );
+    }
+
+    const stripe = new Stripe(secretKey, {
+      apiVersion: "2026-07-29.dahlia",
+    });
+
     const { pedidoId } = await req.json();
+    if (!pedidoId) {
+      return NextResponse.json({ error: "pedidoId não informado." }, { status: 400 });
+    }
 
-    console.log("================================");
-    console.log("PEDIDO RECEBIDO NO CHECKOUT:");
-    console.log(pedidoId);
-    console.log("STRIPE MODE:", stripeMode);
-    console.log("================================");
-
-    const metadata = {
-      pedido_id: pedidoId,
-    };
-
-    console.log("METADATA ENVIADA PARA O STRIPE:");
-    console.log(metadata);
-    console.log("================================");
-
-    const session = await stripe.checkout.sessions.create({
-      payment_method_types: ["card"],
+    const base: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
-
-      metadata,
-
+      metadata: { pedido_id: pedidoId },
       line_items: [
         {
-          price: "price_1U1Fs4HZZrOh38K9YtnjSvE3",
+          // Preço dinâmico a partir da constante única (lib/preco.ts),
+          // em vez do price fixo antigo cadastrado no Stripe.
+          price_data: {
+            currency: "brl",
+            unit_amount: PRECO_CENTAVOS,
+            product_data: {
+              name: "Música personalizada — Sua História Vira Canção",
+            },
+          },
           quantity: 1,
         },
       ],
-
-      success_url:
-        `https://suahistoriaviracancao.com.br/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`,
-
+      success_url: `https://suahistoriaviracancao.com.br/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: "https://suahistoriaviracancao.com.br/",
-    });
+    };
 
-    console.log("================================");
-    console.log("SESSION CRIADA:");
-    console.log(session.id);
-    console.log("SESSION MODE:", stripeMode);
-    console.log("================================");
+    let session: Stripe.Checkout.Session;
+    try {
+      // Pix + cartão. Se o Pix ainda não estiver habilitado na conta
+      // Stripe, a criação falha e caímos para só cartão, sem quebrar
+      // a venda. Habilitar o Pix no painel do Stripe ativa o Pix aqui
+      // automaticamente, sem mudar código.
+      session = await stripe.checkout.sessions.create({
+        ...base,
+        payment_method_types: ["pix", "card"],
+      });
+    } catch (error) {
+      console.error("Checkout com Pix falhou, tentando só cartão:", String(error));
+      session = await stripe.checkout.sessions.create({
+        ...base,
+        payment_method_types: ["card"],
+      });
+    }
 
-    return NextResponse.json({
-      url: session.url,
-    });
-  } catch (error: any) {
-    console.error("================================");
-    console.error("ERRO NO CHECKOUT:");
-    console.error(error);
-    console.error("================================");
-
+    return NextResponse.json({ url: session.url });
+  } catch (error) {
+    console.error("Erro no checkout:", String(error));
     return NextResponse.json(
-      {
-        error: error.message,
-      },
-      {
-        status: 500,
-      }
+      { error: "Erro ao iniciar pagamento. Tente novamente." },
+      { status: 500 }
     );
   }
 }
