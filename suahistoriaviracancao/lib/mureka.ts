@@ -1,5 +1,19 @@
 const API_URL = "https://api.mureka.ai";
 
+// fal.ai (modelo Mureka 9.5) é o provedor padrão quando FAL_KEY existe:
+// a Mureka direta recusou recarga pequena (trial único, próximo pacote
+// US$ 1.000). Schema verificado no OpenAPI oficial da fal em 2026-12-21
+// (fal.ai/api/openapi/queue/openapi.json?endpoint_id=mureka/api/generate/song):
+// POST https://queue.fal.run/mureka/api/generate/song com
+// Authorization: Key FAL_KEY; entrada lyrics (até 5.000), prompt de estilo
+// (até 1.024 com letra), model mureka-9.5, output_format mp3; NÃO há
+// campo de quantidade (cada requisição retorna 1 música, audio.url).
+// Status: GET .../requests/{request_id}/status (IN_QUEUE/IN_PROGRESS/
+// COMPLETED); resultado: GET .../requests/{request_id}.
+// task_id salvo no pedido com prefixo "fal:" para distinguir dos antigos.
+const FAL_URL = "https://queue.fal.run/mureka/api/generate/song";
+const FAL_MODELO = process.env.FAL_MODEL || "mureka-9.5";
+
 // Modelo econômico explícito (letra -> música). Configurável por env
 // para trocar sem novo deploy de código: MUREKA_MODEL=mureka-o2 (padrão),
 // mureka-7.6 etc. Evita o "auto", que pode cair num modelo mais caro.
@@ -77,8 +91,39 @@ async function chamarMureka(letra: string, estilo: string, modelo: string) {
   return resposta.json();
 }
 
+async function gerarMusicaFal(letra: string, estilo: string) {
+  const resposta = await fetch(FAL_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Key ${process.env.FAL_KEY}`,
+    },
+    body: JSON.stringify({
+      lyrics: letra.slice(0, 5000),
+      prompt: String(estilo || "").slice(0, 1024) || undefined,
+      model: FAL_MODELO,
+      output_format: "mp3",
+    }),
+  });
+  if (!resposta.ok) {
+    const corpo = await resposta.text().catch(() => "");
+    const trecho = trechoErroMureka(corpo);
+    throw new Error(
+      `Erro fal.ai (HTTP ${resposta.status}, modelo ${FAL_MODELO})${trecho ? `: ${trecho}` : ""}`
+    );
+  }
+  const dados = await resposta.json();
+  console.log(`fal.ai: geração iniciada com modelo ${FAL_MODELO}`);
+  // Normaliza para o formato que as rotas já esperam (musica.id).
+  return { id: dados?.request_id ? `fal:${dados.request_id}` : "" };
+}
+
 export async function gerarMusicaMureka(letra: string, estilo: string) {
   const letraLimpa = limparMarkdown(letra);
+  if (process.env.FAL_KEY) return gerarMusicaFal(letraLimpa, estilo);
+  if (!process.env.MUREKA_API_KEY) {
+    throw new Error("FAL_KEY não definida (nem MUREKA_API_KEY): geração indisponível");
+  }
   try {
     const resultado = await chamarMureka(letraLimpa, estilo, MODELO);
     console.log(`Mureka: geração iniciada com modelo ${MODELO}`);
@@ -100,7 +145,38 @@ export async function gerarMusicaMureka(letra: string, estilo: string) {
   }
 }
 
+async function consultarMusicaFal(requestId: string) {
+  const headers = { Authorization: `Key ${process.env.FAL_KEY}` };
+  const resposta = await fetch(`${FAL_URL}/requests/${requestId}/status`, { headers });
+  if (!resposta.ok) {
+    const corpo = await resposta.text().catch(() => "");
+    const trecho = trechoErroMureka(corpo);
+    throw new Error(
+      `Erro ao consultar música na fal.ai (HTTP ${resposta.status})${trecho ? `: ${trecho}` : ""}`
+    );
+  }
+  const estado = await resposta.json();
+  if (estado?.status !== "COMPLETED") return { status: "gerando" };
+  // COMPLETED também cobre falha/cancelamento na fila da fal: o
+  // resultado decide. Sem áudio no resultado = erro visível/retry.
+  const resultado = await fetch(`${FAL_URL}/requests/${requestId}`, { headers });
+  if (!resultado.ok) {
+    const corpo = await resultado.text().catch(() => "");
+    console.error(
+      `fal.ai: requisição concluída sem resultado (HTTP ${resultado.status}) ${trechoErroMureka(corpo)}`
+    );
+    return { status: "failed" };
+  }
+  const dados = await resultado.json();
+  if (!dados?.audio?.url) return { status: "failed" };
+  return { status: "completed", audio: dados.audio };
+}
+
 export async function consultarMusica(taskId: string) {
+  if (taskId.startsWith("fal:")) {
+    if (!process.env.FAL_KEY) throw new Error("FAL_KEY não definida para consultar a fal.ai");
+    return consultarMusicaFal(taskId.slice(4));
+  }
   const resposta = await fetch(`${API_URL}/v1/song/query/${taskId}`, {
     headers: {
       Authorization: `Bearer ${process.env.MUREKA_API_KEY}`,
@@ -149,6 +225,7 @@ export function extrairAudioUrl(dados: any): string { // eslint-disable-line @ty
     {};
 
   return (
+    dados?.audio?.url ||
     musica.url ||
     musica.wav_url ||
     musica.flac_url ||
