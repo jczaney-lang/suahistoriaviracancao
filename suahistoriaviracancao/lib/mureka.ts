@@ -3,11 +3,10 @@ const API_URL = "https://api.mureka.ai";
 // Modelo econômico explícito (letra -> música). Configurável por env
 // para trocar sem novo deploy de código: MUREKA_MODEL=mureka-o2 (padrão),
 // mureka-7.6 etc. Evita o "auto", que pode cair num modelo mais caro.
-// OBS: não passamos parâmetro de quantidade (n/num_songs) porque não
-// há confirmação de que a API aceite esse campo neste endpoint;
-// enviar campo desconhecido poderia quebrar a geração. Se a conta
-// gerar 2 versões por chamada, confirmar na documentação da Mureka
-// antes de adicionar o parâmetro.
+// Quantidade: a página oficial de preços da Mureka indica que a
+// geração letra -> música gera até 3 músicas por vez, com padrão 2,
+// cobrando por música. O site vende 1 música, então enviamos n: 1
+// explicitamente para não pagar o dobro por uma versão descartada.
 const MODELO = process.env.MUREKA_MODEL || "mureka-o2";
 
 // Remove markdown simples (**, *, #, `, >) que a IA às vezes coloca
@@ -62,6 +61,7 @@ async function chamarMureka(letra: string, estilo: string, modelo: string) {
       lyrics: letra,
       model: modelo,
       prompt: estilo,
+      n: 1,
       stream: false,
     }),
   });
