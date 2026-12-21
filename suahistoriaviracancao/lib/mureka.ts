@@ -8,10 +8,16 @@ const API_URL = "https://api.mureka.ai";
 // Authorization: Key FAL_KEY; entrada lyrics (até 5.000), prompt de estilo
 // (até 1.024 com letra), model mureka-9.5, output_format mp3; NÃO há
 // campo de quantidade (cada requisição retorna 1 música, audio.url).
-// Status: GET .../requests/{request_id}/status (IN_QUEUE/IN_PROGRESS/
-// COMPLETED); resultado: GET .../requests/{request_id}.
+// Status/resultado: a doc oficial da fila (fal.ai/llms-full.txt,
+// conferida em 2026-12-21) manda usar as URLs retornadas na submissão,
+// que contêm só dono+app (dois primeiros segmentos do endpoint), NÃO o
+// caminho completo: URL montada com o caminho completo retorna 405.
+// Ou seja, para mureka/api/generate/song, o polling é em
+// https://queue.fal.run/mureka/api/requests/{request_id}/status e o
+// resultado em .../mureka/api/requests/{request_id}.
 // task_id salvo no pedido com prefixo "fal:" para distinguir dos antigos.
 const FAL_URL = "https://queue.fal.run/mureka/api/generate/song";
+const FAL_FILA_URL = "https://queue.fal.run/mureka/api";
 const FAL_MODELO = process.env.FAL_MODEL || "mureka-9.5";
 
 // Modelo econômico explícito (letra -> música). Configurável por env
@@ -147,7 +153,7 @@ export async function gerarMusicaMureka(letra: string, estilo: string) {
 
 async function consultarMusicaFal(requestId: string) {
   const headers = { Authorization: `Key ${process.env.FAL_KEY}` };
-  const resposta = await fetch(`${FAL_URL}/requests/${requestId}/status`, { headers });
+  const resposta = await fetch(`${FAL_FILA_URL}/requests/${requestId}/status`, { headers });
   if (!resposta.ok) {
     const corpo = await resposta.text().catch(() => "");
     const trecho = trechoErroMureka(corpo);
@@ -159,7 +165,7 @@ async function consultarMusicaFal(requestId: string) {
   if (estado?.status !== "COMPLETED") return { status: "gerando" };
   // COMPLETED também cobre falha/cancelamento na fila da fal: o
   // resultado decide. Sem áudio no resultado = erro visível/retry.
-  const resultado = await fetch(`${FAL_URL}/requests/${requestId}`, { headers });
+  const resultado = await fetch(`${FAL_FILA_URL}/requests/${requestId}`, { headers });
   if (!resultado.ok) {
     const corpo = await resultado.text().catch(() => "");
     console.error(
