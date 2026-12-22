@@ -57,8 +57,11 @@ export default function Hero() {
           celebrar o amor e emocionar quem você ama.
         </p>
 
-        {/* PREÇO */}
-        <div
+        {/* PREÇO — clicável: leva ao pacote Essencial */}
+        <a
+          href="#pacote-essencial"
+          className="preco-hero-link"
+          aria-label="Ver o pacote Essencial, a partir de 49 reais e 90 centavos"
           style={{
             display: "inline-block",
             background: "#d4af37",
@@ -67,6 +70,8 @@ export default function Hero() {
             borderRadius: "12px",
             marginBottom: "30px",
             boxShadow: "0 10px 25px rgba(212,175,55,.35)",
+            textDecoration: "none",
+            cursor: "pointer",
           }}
         >
           <div
@@ -88,7 +93,8 @@ export default function Hero() {
           >
             {PRECO_FORMATADO}
           </div>
-        </div>
+        </a>
+        <br />
 
         <div
           style={{

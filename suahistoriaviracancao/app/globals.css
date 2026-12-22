@@ -23,6 +23,18 @@ a {
   color: inherit;
 }
 
+.preco-hero-link:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    scroll-behavior: auto;
+  }
+}
+
 button {
   cursor: pointer;
   transition: 0.3s;

@@ -43,7 +43,10 @@ export default function Pacotes() {
           {PACOTES.map((pacote) => (
             <div
               key={pacote.id}
+              id={`pacote-${pacote.id}`}
+              tabIndex={-1}
               style={{
+                scrollMarginTop: 24,
                 flex: "1 1 280px",
                 maxWidth: 340,
                 background: "#151515",
