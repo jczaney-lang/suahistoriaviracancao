@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FaCopy, FaMusic } from "react-icons/fa";
 import { PACOTES, obterPacote, type PacoteId } from "@/lib/preco";
-import { rastrearEventoMeta } from "@/lib/meta-pixel";
+import { rastrearEventoMeta, rastrearPurchaseMeta } from "@/lib/meta-pixel";
 
 type Props = {
   letra: string;
@@ -93,20 +93,15 @@ export default function ResultadoMusica({
       }, `viewcontent-${pedidoId}`);
     }
     if (statusPagamento === "pago" && !purchaseRef.current) {
-      const chave = `meta-purchase-${pedidoId}`;
-      if (!window.localStorage.getItem(chave)) {
-        purchaseRef.current = true;
-        const pacote = obterPacote(pacotePago);
-        rastrearEventoMeta("Purchase", {
-          content_name: `Pacote ${pacote.nome}`,
-          content_category: "musica-personalizada",
-          currency: "BRL",
-          value: pacote.centavos / 100,
-        }, `purchase-${pedidoId}`);
-        window.localStorage.setItem(chave, "1");
-      } else {
-        purchaseRef.current = true;
-      }
+      purchaseRef.current = true;
+      const pacote = obterPacote(pacotePago);
+      // Só trava depois que o fbq aceita; se falhar, libera para a
+      // próxima consulta do polling tentar de novo.
+      rastrearPurchaseMeta(pedidoId, pacote.centavos / 100, pacote.nome).then(
+        (disparou) => {
+          if (!disparou) purchaseRef.current = false;
+        }
+      );
     }
   }, [status, statusPagamento, pacotePago, pedidoId]);
 
