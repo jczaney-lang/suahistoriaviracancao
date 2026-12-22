@@ -76,7 +76,7 @@ export default function Hero() {
               letterSpacing: "1px",
             }}
           >
-            SUA MÚSICA PERSONALIZADA
+            SUA MÚSICA PERSONALIZADA A PARTIR DE
           </div>
 
           <div

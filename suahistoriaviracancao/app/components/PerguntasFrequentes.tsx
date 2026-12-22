@@ -1,4 +1,4 @@
-import { PRECO_FORMATADO } from "@/lib/preco";
+import { PACOTES } from "@/lib/preco";
 
 const perguntas = [
   {
@@ -8,7 +8,7 @@ const perguntas = [
   },
   {
     pergunta: "Quanto custa?",
-    resposta: `A música personalizada completa custa ${PRECO_FORMATADO}, em pagamento único no Pix ou cartão. A letra e a prévia são gratuitas: você só paga se gostar.`,
+    resposta: `Temos três pacotes, em pagamento único no Pix ou cartão: Essencial ${PACOTES[0].formatado} (1 música completa), Completo ${PACOTES[1].formatado} (2 versões) e Presente ${PACOTES[2].formatado} (2 versões + página de presente com mensagem, foto e link para compartilhar). A letra e a prévia são gratuitas: você só paga se gostar, e escolhe o pacote na hora de desbloquear. Nos pacotes com segunda versão, ela é produzida depois que o pagamento confirma e leva cerca de 1 minuto.`,
   },
   {
     pergunta: "Quanto tempo demora?",

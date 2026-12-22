@@ -27,7 +27,12 @@ export async function GET(
   }
 
   const pedido = await atualizarStatusPedido(data);
-  const origem = pedido.audio_url || pedido.preview_url || "";
+  // preview_url pode guardar os extras do pacote (JSON), não uma URL.
+  const origem =
+    pedido.audio_url ||
+    (String(pedido.preview_url || "").startsWith("http")
+      ? pedido.preview_url
+      : "");
 
   if (!origem || pedido.status !== "concluido") {
     return NextResponse.json(

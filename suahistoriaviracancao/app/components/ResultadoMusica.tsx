@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FaCopy, FaMusic } from "react-icons/fa";
-import { PRECO_FORMATADO } from "@/lib/preco";
+import { PACOTES, obterPacote, type PacoteId } from "@/lib/preco";
 
 type Props = {
   letra: string;
@@ -25,6 +25,17 @@ export default function ResultadoMusica({
   const [status, setStatus] = useState(statusInicial || "gerando");
   const [erro, setErro] = useState("");
   const [tentando, setTentando] = useState(false);
+  // Escolha do pacote na tela de desbloqueio (Essencial pré-selecionado).
+  const [pacoteSelecionado, setPacoteSelecionado] = useState<PacoteId>("essencial");
+  const [pagando, setPagando] = useState(false);
+  const [pacotePago, setPacotePago] = useState<PacoteId>("essencial");
+  const [audio2Url, setAudio2Url] = useState("");
+  const [audio2Status, setAudio2Status] = useState("");
+  const [presenteLink, setPresenteLink] = useState("");
+  const [mensagemPresente, setMensagemPresente] = useState("");
+  const [fotoPresente, setFotoPresente] = useState("");
+  const [salvandoPresente, setSalvandoPresente] = useState(false);
+  const [avisoPresente, setAvisoPresente] = useState("");
 
   // Consulta o pedido até a música ficar pronta, dar erro ou pagar.
   useEffect(() => {
@@ -44,6 +55,15 @@ export default function ResultadoMusica({
         setStatusPagamento(pedido.pagamento_status || "pendente");
         if (pedido.preview_url) setPrevia(pedido.preview_url);
         if (pedido.audio_url) setAudioUrl(pedido.audio_url);
+        if (pedido.pagamento_status === "pago" && pedido.pacote) {
+          setPacotePago(pedido.pacote);
+        }
+        setAudio2Url(pedido.audio2_url || "");
+        setAudio2Status(pedido.audio2_status || "");
+        if (pedido.presente_link) setPresenteLink(pedido.presente_link);
+        if (pedido.presente_mensagem) {
+          setMensagemPresente((atual) => atual || pedido.presente_mensagem);
+        }
       } catch {
         // Falha de rede momentânea: a próxima consulta tenta de novo.
       }
@@ -82,31 +102,101 @@ export default function ResultadoMusica({
     alert("Letra copiada!");
   }
 
-  function baixarMusica() {
-    if (!audioUrl) return;
+  function baixarMusica(url: string, nome: string) {
+    if (!url) return;
     const link = document.createElement("a");
-    link.href = audioUrl;
-    link.download = "Minha-Musica.mp3";
+    link.href = url;
+    link.download = nome;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   }
 
+  async function produzirSegundaVersao() {
+    setTentando(true);
+    setErro("");
+    try {
+      const resposta = await fetch(`/api/pedidos/${pedidoId}/segunda-versao`, {
+        method: "POST",
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok && resposta.status !== 409) {
+        setErro(dados.error || "Não conseguimos produzir a segunda versão.");
+        return;
+      }
+      setAudio2Status(dados.audio2_status || "gerando");
+      if (dados.audio2_url) setAudio2Url(dados.audio2_url);
+    } catch {
+      setErro("Falha de conexão. Tente novamente.");
+    } finally {
+      setTentando(false);
+    }
+  }
+
+  // Reduz a foto no navegador antes de enviar (lado maior ~900px,
+  // JPEG), para caber no limite do servidor sem storage novo.
+  function escolherFoto(arquivo: File | undefined) {
+    if (!arquivo) return;
+    const leitor = new FileReader();
+    leitor.onload = () => {
+      const imagem = new Image();
+      imagem.onload = () => {
+        const escala = Math.min(1, 900 / Math.max(imagem.width, imagem.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(imagem.width * escala);
+        canvas.height = Math.round(imagem.height * escala);
+        canvas.getContext("2d")?.drawImage(imagem, 0, 0, canvas.width, canvas.height);
+        setFotoPresente(canvas.toDataURL("image/jpeg", 0.82));
+        setAvisoPresente("Foto escolhida. Toque em salvar para atualizar o presente.");
+      };
+      imagem.src = String(leitor.result || "");
+    };
+    leitor.readAsDataURL(arquivo);
+  }
+
+  async function salvarPresente() {
+    setSalvandoPresente(true);
+    setAvisoPresente("");
+    try {
+      const resposta = await fetch(`/api/pedidos/${pedidoId}/presente`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mensagem: mensagemPresente, foto: fotoPresente }),
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) {
+        setAvisoPresente(dados.error || "Não conseguimos salvar o presente.");
+        return;
+      }
+      if (dados.presente_link) setPresenteLink(dados.presente_link);
+      setFotoPresente("");
+      setAvisoPresente("Presente salvo! Envie o link abaixo para a pessoa homenageada.");
+    } catch {
+      setAvisoPresente("Falha de conexão. Tente novamente.");
+    } finally {
+      setSalvandoPresente(false);
+    }
+  }
+
   async function pagar() {
+    setPagando(true);
     try {
       const resposta = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pedidoId }),
+        // Só o id do pacote: o preço é definido no servidor.
+        body: JSON.stringify({ pedidoId, pacote: pacoteSelecionado }),
       });
       const dados = await resposta.json();
       if (dados.url) {
         window.location.href = dados.url;
       } else {
         alert(dados.error || "Erro ao iniciar pagamento.");
+        setPagando(false);
       }
     } catch {
       alert("Erro ao conectar ao pagamento. Tente novamente.");
+      setPagando(false);
     }
   }
 
@@ -246,11 +336,11 @@ export default function ResultadoMusica({
               </audio>
             )}
 
-            {bloqueado && !pago && (
+            {!pago && (
               <div
                 style={{
                   width: "100%",
-                  maxWidth: 550,
+                  maxWidth: 650,
                   marginTop: 20,
                   background: "#1b1b1b",
                   border: "1px solid #D4AF37",
@@ -259,18 +349,72 @@ export default function ResultadoMusica({
                   textAlign: "center",
                 }}
               >
-                <h3 style={{ color: "#D4AF37", marginBottom: 15, fontSize: 28 }}>
+                <h3 style={{ color: "#D4AF37", marginBottom: 10, fontSize: 28 }}>
                   ✨ Gostou da sua música?
                 </h3>
                 <p style={{ color: "#ddd", lineHeight: 1.8, marginBottom: 25 }}>
-                  Você ouviu uma prévia exclusiva.
-                  <br />
-                  Desbloqueie agora a versão completa por apenas{" "}
-                  <strong>{PRECO_FORMATADO}</strong>, no Pix ou cartão.
+                  Você ouviu uma prévia exclusiva. Escolha o pacote e
+                  desbloqueie no Pix ou cartão:
                 </p>
+
+                <div style={{ display: "grid", gap: 15, textAlign: "left" }}>
+                  {PACOTES.map((pacote) => {
+                    const selecionado = pacoteSelecionado === pacote.id;
+                    return (
+                      <button
+                        key={pacote.id}
+                        type="button"
+                        onClick={() => setPacoteSelecionado(pacote.id)}
+                        style={{
+                          width: "100%",
+                          padding: "18px 20px",
+                          background: selecionado ? "#2a2210" : "#151515",
+                          border: selecionado
+                            ? "2px solid #D4AF37"
+                            : "1px solid rgba(212,175,55,.3)",
+                          borderRadius: 14,
+                          color: "#fff",
+                          cursor: "pointer",
+                          textAlign: "left",
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            gap: 15,
+                            fontSize: 19,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <span>
+                            {selecionado ? "● " : "○ "}
+                            {pacote.nome}
+                          </span>
+                          <span style={{ color: "#D4AF37" }}>{pacote.formatado}</span>
+                        </span>
+                        <span
+                          style={{
+                            display: "block",
+                            color: "#ccc",
+                            lineHeight: 1.7,
+                            marginTop: 8,
+                          }}
+                        >
+                          {pacote.resumo}
+                          <br />
+                          {pacote.itens.join(" · ")}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <button
                   onClick={pagar}
+                  disabled={pagando}
                   style={{
+                    marginTop: 25,
                     padding: "18px 35px",
                     background: "#D4AF37",
                     color: "#111",
@@ -278,25 +422,29 @@ export default function ResultadoMusica({
                     borderRadius: 12,
                     fontWeight: 700,
                     fontSize: 18,
-                    cursor: "pointer",
+                    cursor: pagando ? "wait" : "pointer",
                   }}
                 >
-                  🎵 Quero minha música completa
+                  {pagando
+                    ? "Abrindo pagamento..."
+                    : `🎵 Desbloquear pacote ${obterPacote(pacoteSelecionado).nome} — ${obterPacote(pacoteSelecionado).formatado}`}
                 </button>
+                {pacoteSelecionado !== "essencial" && (
+                  <p style={{ color: "#999", marginTop: 15, lineHeight: 1.7 }}>
+                    A segunda versão é produzida depois que o pagamento
+                    confirmar e leva cerca de 1 minuto.
+                  </p>
+                )}
               </div>
             )}
 
             {pago && (
-              <div
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  justifyContent: "center",
-                  marginTop: 10,
-                }}
-              >
+              <div style={{ width: "100%", maxWidth: 650, textAlign: "center" }}>
+                <p style={{ color: "#D4AF37", fontWeight: 700, fontSize: 18 }}>
+                  Pacote {obterPacote(pacotePago).nome} desbloqueado 🎉
+                </p>
                 <button
-                  onClick={baixarMusica}
+                  onClick={() => baixarMusica(audioUrl, "Minha-Musica-Versao-1.mp3")}
                   style={{
                     padding: "16px 30px",
                     background: "#16a34a",
@@ -306,32 +454,165 @@ export default function ResultadoMusica({
                     cursor: "pointer",
                     fontWeight: 700,
                     fontSize: 16,
+                    margin: 8,
                   }}
                 >
-                  ⬇️ Baixar música completa
+                  ⬇️ Baixar versão 1
                 </button>
-              </div>
-            )}
 
-            {!pago && (
-              <button
-                onClick={pagar}
-                style={{
-                  width: "100%",
-                  maxWidth: "500px",
-                  marginTop: 20,
-                  padding: "16px 30px",
-                  background: "#333",
-                  color: "#D4AF37",
-                  border: "1px solid #D4AF37",
-                  borderRadius: 12,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  fontSize: 16,
-                }}
-              >
-                🔒 Desbloquear música completa — {PRECO_FORMATADO}
-              </button>
+                {pacotePago !== "essencial" && (
+                  <div style={{ marginTop: 25 }}>
+                    <h3 style={{ color: "#D4AF37" }}>Segunda versão</h3>
+                    {audio2Url ? (
+                      <>
+                        <audio
+                          controls
+                          style={{ width: "100%", maxWidth: "500px" }}
+                        >
+                          <source src={audio2Url} type="audio/mpeg" />
+                          Seu navegador não suporta áudio.
+                        </audio>
+                        <div>
+                          <button
+                            onClick={() =>
+                              baixarMusica(audio2Url, "Minha-Musica-Versao-2.mp3")
+                            }
+                            style={{
+                              padding: "16px 30px",
+                              background: "#16a34a",
+                              color: "#fff",
+                              border: "none",
+                              borderRadius: 12,
+                              cursor: "pointer",
+                              fontWeight: 700,
+                              fontSize: 16,
+                              marginTop: 15,
+                            }}
+                          >
+                            ⬇️ Baixar versão 2
+                          </button>
+                        </div>
+                      </>
+                    ) : audio2Status === "gerando" ? (
+                      <p style={{ color: "#ccc", lineHeight: 1.8 }}>
+                        🎵 Produzindo a segunda versão... leva cerca de 1
+                        minuto depois do pagamento. Pode deixar esta página
+                        aberta.
+                      </p>
+                    ) : (
+                      <>
+                        <p style={{ color: "#ccc", lineHeight: 1.8 }}>
+                          {audio2Status === "erro"
+                            ? "A produção da segunda versão falhou. Toque abaixo para tentar de novo — sem custo extra."
+                            : "Toque abaixo para produzir a segunda versão."}
+                        </p>
+                        {erro && <p style={{ color: "#ff8a80" }}>{erro}</p>}
+                        <button
+                          onClick={produzirSegundaVersao}
+                          disabled={tentando}
+                          style={{
+                            padding: "16px 30px",
+                            background: "#D4AF37",
+                            color: "#111",
+                            border: "none",
+                            borderRadius: 12,
+                            fontWeight: 700,
+                            cursor: tentando ? "wait" : "pointer",
+                          }}
+                        >
+                          {tentando ? "Iniciando..." : "Produzir segunda versão"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {pacotePago === "presente" && (
+                  <div
+                    style={{
+                      marginTop: 35,
+                      background: "#151515",
+                      border: "1px solid rgba(212,175,55,.35)",
+                      borderRadius: 16,
+                      padding: 25,
+                      textAlign: "left",
+                    }}
+                  >
+                    <h3 style={{ color: "#D4AF37", marginTop: 0 }}>
+                      🎁 Página de presente
+                    </h3>
+                    <p style={{ color: "#ccc", lineHeight: 1.8 }}>
+                      Escreva uma mensagem, escolha uma foto se quiser e
+                      envie o link para a pessoa homenageada ouvir as duas
+                      versões.
+                    </p>
+                    <textarea
+                      value={mensagemPresente}
+                      onChange={(evento) => setMensagemPresente(evento.target.value)}
+                      maxLength={500}
+                      rows={4}
+                      placeholder="Sua mensagem para a pessoa homenageada..."
+                      style={{
+                        width: "100%",
+                        boxSizing: "border-box",
+                        background: "#0f0f0f",
+                        color: "#fff",
+                        border: "1px solid rgba(212,175,55,.35)",
+                        borderRadius: 12,
+                        padding: 15,
+                        fontSize: 16,
+                        marginBottom: 15,
+                      }}
+                    />
+                    <label style={{ display: "block", color: "#ccc", marginBottom: 15 }}>
+                      Foto do presente (opcional):{" "}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(evento) =>
+                          escolherFoto(evento.target.files?.[0])
+                        }
+                      />
+                    </label>
+                    <button
+                      onClick={salvarPresente}
+                      disabled={salvandoPresente}
+                      style={{
+                        padding: "15px 28px",
+                        background: "#D4AF37",
+                        color: "#111",
+                        border: "none",
+                        borderRadius: 12,
+                        fontWeight: 700,
+                        cursor: salvandoPresente ? "wait" : "pointer",
+                      }}
+                    >
+                      {salvandoPresente ? "Salvando..." : "Salvar página de presente"}
+                    </button>
+                    {avisoPresente && (
+                      <p style={{ color: "#ccc", lineHeight: 1.7 }}>{avisoPresente}</p>
+                    )}
+                    {presenteLink && (
+                      <p style={{ lineHeight: 1.8, wordBreak: "break-all" }}>
+                        <a
+                          href={presenteLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "#D4AF37", fontWeight: 700 }}
+                        >
+                          Abrir a página de presente
+                        </a>
+                        <br />
+                        <span style={{ color: "#999" }}>
+                          {typeof window !== "undefined"
+                            ? `${window.location.origin}${presenteLink}`
+                            : presenteLink}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </>
         )}

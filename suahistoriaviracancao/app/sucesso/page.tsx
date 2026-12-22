@@ -101,7 +101,7 @@ function ConteudoSucesso() {
               fontSize: 18,
             }}
           >
-            Agora estamos finalizando sua música exclusiva.
+            Agora estamos finalizando sua música exclusiva. Se você escolheu o pacote Completo ou Presente, a segunda versão é produzida depois do pagamento confirmado e leva cerca de 1 minuto.
           </p>
         </div>
 

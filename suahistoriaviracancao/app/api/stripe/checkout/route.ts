@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { PRECO_CENTAVOS } from "@/lib/preco";
+import { supabase } from "@/lib/supabase";
+import { salvarExtras } from "@/lib/pedido";
+import { obterPacote, pacoteValido } from "@/lib/preco";
 
 export async function POST(req: Request) {
   try {
@@ -17,30 +19,65 @@ export async function POST(req: Request) {
       apiVersion: "2026-07-29.dahlia",
     });
 
-    const { pedidoId } = await req.json();
+    const { pedidoId, pacote: pacotePedido } = await req.json();
     if (!pedidoId) {
       return NextResponse.json({ error: "pedidoId não informado." }, { status: 400 });
     }
+    // O navegador só escolhe o pacote; o preço vem de lib/preco.ts.
+    // Sem pacote informado (links antigos), vale o Essencial.
+    if (pacotePedido !== undefined && !pacoteValido(pacotePedido)) {
+      return NextResponse.json({ error: "Pacote inválido." }, { status: 400 });
+    }
+    const pacote = obterPacote(pacotePedido);
+
+    const { data: pedido, error } = await supabase
+      .from("pedidos")
+      .select("*")
+      .eq("id", pedidoId)
+      .single();
+
+    if (error || !pedido) {
+      return NextResponse.json({ error: "Pedido não encontrado." }, { status: 404 });
+    }
+    if (pedido.pagamento_status === "pago") {
+      return NextResponse.json(
+        { error: "Este pedido já foi pago." },
+        { status: 409 }
+      );
+    }
+    if (!pedido.audio_url || pedido.status !== "concluido") {
+      return NextResponse.json(
+        { error: "Sua música ainda está sendo produzida. Aguarde a prévia ficar pronta." },
+        { status: 409 }
+      );
+    }
+
+    // Registra a escolha antes do checkout: se o pagamento confirmar
+    // (cartão ou Pix assíncrono), o webhook sabe qual pacote liberar.
+    // Checkout abandonado não gera custo nenhum.
+    await salvarExtras(pedido, { pacote: pacote.id });
+
+    // Retorna para a mesma origem (produção ou preview de teste),
+    // em vez de sempre cair no domínio oficial.
+    const origem = new URL(req.url).origin;
 
     const base: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
-      metadata: { pedido_id: pedidoId },
+      metadata: { pedido_id: pedidoId, pacote: pacote.id },
       line_items: [
         {
-          // Preço dinâmico a partir da constante única (lib/preco.ts),
-          // em vez do price fixo antigo cadastrado no Stripe.
           price_data: {
             currency: "brl",
-            unit_amount: PRECO_CENTAVOS,
+            unit_amount: pacote.centavos,
             product_data: {
-              name: "Música personalizada — Sua História Vira Canção",
+              name: `Música personalizada — Pacote ${pacote.nome} — Sua História Vira Canção`,
             },
           },
           quantity: 1,
         },
       ],
-      success_url: `https://suahistoriaviracancao.com.br/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: "https://suahistoriaviracancao.com.br/",
+      success_url: `${origem}/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origem}/resultado?pedidoId=${pedidoId}`,
     };
 
     let session: Stripe.Checkout.Session;
