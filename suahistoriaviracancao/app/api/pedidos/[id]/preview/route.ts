@@ -4,11 +4,11 @@ import { atualizarStatusPedido } from "@/lib/pedido";
 
 // Prévia limitada no servidor: quem não pagou recebe só os primeiros
 // bytes do áudio, nunca a URL completa. O limite em bytes é uma
-// aproximação de ~30s (depende do bitrate/formato entregue pela
-// Mureka); cortar exatamente em 30s exigiria processar o áudio
+// aproximação de ~60s (depende do bitrate/formato entregue pela
+// Mureka); cortar exatamente em 60s exigiria processar o áudio
 // (ffmpeg), inviável de forma simples na Vercel. Quem pagou é
 // redirecionado para o áudio completo.
-const LIMITE_BYTES_PREVIA = 2 * 1024 * 1024; // 2 MB
+const LIMITE_BYTES_PREVIA = 4 * 1024 * 1024; // 4 MB (~60s)
 
 export async function GET(
   req: Request,

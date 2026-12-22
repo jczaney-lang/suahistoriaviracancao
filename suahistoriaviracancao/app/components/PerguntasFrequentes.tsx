@@ -4,7 +4,7 @@ const perguntas = [
   {
     pergunta: "Como funciona?",
     resposta:
-      "Você conta a história no formulário, lê a letra criada para você e ouve uma prévia da música. Gostou? Desbloqueia a versão completa e baixa o arquivo para guardar e compartilhar.",
+      "Você conta a história no formulário, lê a letra criada para você e ouve uma prévia de 60 segundos da música. Gostou? Desbloqueia a versão completa e baixa o arquivo para guardar e compartilhar.",
   },
   {
     pergunta: "Quanto custa?",

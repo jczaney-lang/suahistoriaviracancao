@@ -199,7 +199,7 @@ export default function ResultadoMusica({
   // na rota /api/pedidos/[id]/preview).
   function controlarTempo() {
     if (!audioRef.current) return;
-    if (audioRef.current.currentTime >= 30 && !bloqueado) {
+    if (audioRef.current.currentTime >= 60 && !bloqueado) {
       audioRef.current.pause();
       setBloqueado(true);
     }
@@ -232,7 +232,7 @@ export default function ResultadoMusica({
         </h2>
         <p style={{ color: "#bbb", fontSize: 18 }}>
           {status === "concluido"
-            ? "Ouça a prévia e desbloqueie a versão completa."
+            ? "Ouça a prévia de 60 segundos e desbloqueie a versão completa."
             : status === "erro"
               ? "Sua letra foi salva. É só tentar gerar a música novamente."
               : "Estamos produzindo a música a partir desta letra. Isso leva alguns minutos — pode deixar esta página aberta."}
@@ -348,7 +348,7 @@ export default function ResultadoMusica({
                   ✨ Gostou da sua música?
                 </h3>
                 <p style={{ color: "#ddd", lineHeight: 1.8, marginBottom: 25 }}>
-                  Você ouviu uma prévia exclusiva. Escolha o pacote e
+                  Você ouviu uma prévia de 60 segundos. Escolha o pacote e
                   desbloqueie no Pix ou cartão:
                 </p>
 
