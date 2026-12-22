@@ -1,5 +1,4 @@
-import { supabase } from "@/lib/supabase";
-import { lerExtras } from "@/lib/pedido";
+import { buscarPedidoPorTokenPresente, lerExtras } from "@/lib/pedido";
 import { limparMarkdown } from "@/lib/mureka";
 
 export const dynamic = "force-dynamic";
@@ -7,30 +6,6 @@ export const dynamic = "force-dynamic";
 // Página de presente do pacote Presente: link com token longo e
 // não adivinhável. Mostra só a mensagem, a foto e as músicas —
 // nenhum dado pessoal do pedido (nome, e-mail, WhatsApp, história).
-async function buscarPedido(token: string) {
-  if (!/^[a-f0-9]{32,}$/.test(token)) return null;
-
-  // Com as colunas novas, busca direta pelo token.
-  const direto = await supabase
-    .from("pedidos")
-    .select("*")
-    .eq("presente_token", token)
-    .maybeSingle();
-  if (!direto.error && direto.data) return direto.data;
-
-  // Sem as colunas, o token está no JSON de extras em preview_url.
-  const alternativo = await supabase
-    .from("pedidos")
-    .select("*")
-    .like("preview_url", `%${token}%`)
-    .limit(5);
-  if (alternativo.error || !alternativo.data) return null;
-  return (
-    alternativo.data.find(
-      (pedido) => lerExtras(pedido).presente_token === token
-    ) || null
-  );
-}
 
 export default async function PresentePage({
   params,
@@ -38,7 +13,7 @@ export default async function PresentePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const pedido = await buscarPedido(token);
+  const pedido = await buscarPedidoPorTokenPresente(token);
   const extras = pedido ? lerExtras(pedido) : null;
   const valido =
     pedido &&
@@ -140,6 +115,14 @@ export default async function PresentePage({
             <source src={pedido.audio_url} type="audio/mpeg" />
             Seu navegador não suporta áudio.
           </audio>
+          <div>
+            <a
+              href={`/api/presente/${token}/download`}
+              style={{ display: "inline-block", padding: "14px 28px", background: "#16a34a", color: "#fff", borderRadius: 12, fontWeight: 700, textDecoration: "none", marginTop: 15 }}
+            >
+              ⬇️ Baixar versão 1
+            </a>
+          </div>
 
           {extras.audio2_url ? (
             <>
@@ -148,6 +131,14 @@ export default async function PresentePage({
                 <source src={extras.audio2_url} type="audio/mpeg" />
                 Seu navegador não suporta áudio.
               </audio>
+          <div>
+            <a
+              href={`/api/presente/${token}/download?versao=2`}
+              style={{ display: "inline-block", padding: "14px 28px", background: "#16a34a", color: "#fff", borderRadius: 12, fontWeight: 700, textDecoration: "none", marginTop: 15 }}
+            >
+              ⬇️ Baixar versão 2
+            </a>
+          </div>
             </>
           ) : (
             <p style={{ color: "#999", marginTop: 30 }}>
@@ -156,6 +147,10 @@ export default async function PresentePage({
             </p>
           )}
         </div>
+
+        <p style={{ color: "#999", lineHeight: 1.7 }}>
+          Ao baixar, o arquivo vai para a pasta Downloads do seu celular.
+        </p>
 
         {restante && (
           <div

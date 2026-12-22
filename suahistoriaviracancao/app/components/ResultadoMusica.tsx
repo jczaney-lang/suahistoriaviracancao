@@ -102,15 +102,10 @@ export default function ResultadoMusica({
     alert("Letra copiada!");
   }
 
-  function baixarMusica(url: string, nome: string) {
-    if (!url) return;
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = nome;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  }
+  // Download pela nossa rota: o servidor manda o MP3 como anexo
+  // (Content-Disposition). Link direto para o provedor só abria
+  // o player do celular e não baixava nada.
+  const [avisoDownload, setAvisoDownload] = useState("");
 
   async function produzirSegundaVersao() {
     setTentando(true);
@@ -443,9 +438,15 @@ export default function ResultadoMusica({
                 <p style={{ color: "#D4AF37", fontWeight: 700, fontSize: 18 }}>
                   Pacote {obterPacote(pacotePago).nome} desbloqueado 🎉
                 </p>
-                <button
-                  onClick={() => baixarMusica(audioUrl, "Minha-Musica-Versao-1.mp3")}
+                <a
+                  href={`/api/pedidos/${pedidoId}/download`}
+                  onClick={() =>
+                    setAvisoDownload(
+                      "Baixando... o arquivo vai para a pasta Downloads do seu celular."
+                    )
+                  }
                   style={{
+                    display: "inline-block",
                     padding: "16px 30px",
                     background: "#16a34a",
                     color: "#fff",
@@ -455,10 +456,14 @@ export default function ResultadoMusica({
                     fontWeight: 700,
                     fontSize: 16,
                     margin: 8,
+                    textDecoration: "none",
                   }}
                 >
                   ⬇️ Baixar versão 1
-                </button>
+                </a>
+                {avisoDownload && (
+                  <p style={{ color: "#ccc", lineHeight: 1.7 }}>{avisoDownload}</p>
+                )}
 
                 {pacotePago !== "essencial" && (
                   <div style={{ marginTop: 25 }}>
@@ -473,11 +478,15 @@ export default function ResultadoMusica({
                           Seu navegador não suporta áudio.
                         </audio>
                         <div>
-                          <button
+                          <a
+                            href={`/api/pedidos/${pedidoId}/download?versao=2`}
                             onClick={() =>
-                              baixarMusica(audio2Url, "Minha-Musica-Versao-2.mp3")
+                              setAvisoDownload(
+                                "Baixando... o arquivo vai para a pasta Downloads do seu celular."
+                              )
                             }
                             style={{
+                              display: "inline-block",
                               padding: "16px 30px",
                               background: "#16a34a",
                               color: "#fff",
@@ -487,10 +496,11 @@ export default function ResultadoMusica({
                               fontWeight: 700,
                               fontSize: 16,
                               marginTop: 15,
+                              textDecoration: "none",
                             }}
                           >
                             ⬇️ Baixar versão 2
-                          </button>
+                          </a>
                         </div>
                       </>
                     ) : audio2Status === "gerando" ? (

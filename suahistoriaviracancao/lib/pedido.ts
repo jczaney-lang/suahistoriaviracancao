@@ -110,6 +110,34 @@ export async function salvarExtras(pedido: any, parcial: Partial<ExtrasPedido>):
   }
 }
 
+// Busca o pedido pelo token da página de presente. Usado pela
+// página /presente/[token] e pela rota de download dela.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- linha do Supabase sem tipos gerados
+export async function buscarPedidoPorTokenPresente(token: string): Promise<any> {
+  if (!/^[a-f0-9]{32,}$/.test(token)) return null;
+
+  // Com as colunas novas, busca direta pelo token.
+  const direto = await supabase
+    .from("pedidos")
+    .select("*")
+    .eq("presente_token", token)
+    .maybeSingle();
+  if (!direto.error && direto.data) return direto.data;
+
+  // Sem as colunas, o token está no JSON de extras em preview_url.
+  const alternativo = await supabase
+    .from("pedidos")
+    .select("*")
+    .like("preview_url", `%${token}%`)
+    .limit(5);
+  if (alternativo.error || !alternativo.data) return null;
+  return (
+    alternativo.data.find(
+      (pedido) => lerExtras(pedido).presente_token === token
+    ) || null
+  );
+}
+
 export function gerarTokenPresente(): string {
   return randomBytes(24).toString("hex");
 }
