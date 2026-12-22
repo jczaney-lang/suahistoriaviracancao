@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FaCopy, FaMusic } from "react-icons/fa";
 import { PACOTES, obterPacote, type PacoteId } from "@/lib/preco";
+import { rastrearEventoMeta } from "@/lib/meta-pixel";
 
 type Props = {
   letra: string;
@@ -36,6 +37,8 @@ export default function ResultadoMusica({
   const [fotoPresente, setFotoPresente] = useState("");
   const [salvandoPresente, setSalvandoPresente] = useState(false);
   const [avisoPresente, setAvisoPresente] = useState("");
+  const viewContentRef = useRef(false);
+  const purchaseRef = useRef(false);
 
   // Consulta o pedido até a música ficar pronta, dar erro ou pagar.
   useEffect(() => {
@@ -76,6 +79,36 @@ export default function ResultadoMusica({
       clearInterval(intervalo);
     };
   }, [pedidoId]);
+
+  // Meta: prévia pronta (ViewContent) e compra confirmada pelo
+  // servidor (Purchase, uma vez por pedido neste navegador).
+  useEffect(() => {
+    if (status === "concluido" && statusPagamento !== "pago" && !viewContentRef.current) {
+      viewContentRef.current = true;
+      rastrearEventoMeta("ViewContent", {
+        content_name: "Prévia de música personalizada",
+        content_category: "musica-personalizada",
+        currency: "BRL",
+        value: obterPacote("essencial").centavos / 100,
+      }, `viewcontent-${pedidoId}`);
+    }
+    if (statusPagamento === "pago" && !purchaseRef.current) {
+      const chave = `meta-purchase-${pedidoId}`;
+      if (!window.localStorage.getItem(chave)) {
+        purchaseRef.current = true;
+        const pacote = obterPacote(pacotePago);
+        rastrearEventoMeta("Purchase", {
+          content_name: `Pacote ${pacote.nome}`,
+          content_category: "musica-personalizada",
+          currency: "BRL",
+          value: pacote.centavos / 100,
+        }, `purchase-${pedidoId}`);
+        window.localStorage.setItem(chave, "1");
+      } else {
+        purchaseRef.current = true;
+      }
+    }
+  }, [status, statusPagamento, pacotePago, pedidoId]);
 
   async function tentarNovamente() {
     setTentando(true);
@@ -184,6 +217,14 @@ export default function ResultadoMusica({
       });
       const dados = await resposta.json();
       if (dados.url) {
+        const pacote = obterPacote(pacoteSelecionado);
+        rastrearEventoMeta("InitiateCheckout", {
+          content_name: `Pacote ${pacote.nome}`,
+          content_category: "musica-personalizada",
+          currency: "BRL",
+          value: pacote.centavos / 100,
+          num_items: 1,
+        }, `checkout-${pedidoId}-${pacote.id}-${Date.now()}`);
         window.location.href = dados.url;
       } else {
         alert(dados.error || "Erro ao iniciar pagamento.");

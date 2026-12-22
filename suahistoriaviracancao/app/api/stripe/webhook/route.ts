@@ -9,6 +9,7 @@ import {
   salvarExtras,
 } from "@/lib/pedido";
 import { obterPacote } from "@/lib/preco";
+import { enviarPurchaseMetaCapi } from "@/lib/meta-capi";
 
 export async function POST(req: Request) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -90,6 +91,14 @@ export async function POST(req: Request) {
         ...(pacote.id === "presente" && !extras.presente_token
           ? { presente_token: gerarTokenPresente() }
           : {}),
+      });
+
+      // Purchase no Meta pelo servidor (se o token CAPI estiver
+      // configurado), deduplicado com o evento do navegador.
+      await enviarPurchaseMetaCapi({
+        pedidoId,
+        pacote,
+        email: session.customer_details?.email || pedido.email,
       });
 
       // Segunda versão só agora, com o pagamento confirmado.
