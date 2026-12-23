@@ -39,6 +39,15 @@ export default function ResultadoMusica({
   const [avisoPresente, setAvisoPresente] = useState("");
   const viewContentRef = useRef(false);
   const purchaseRef = useRef(false);
+  const [purchaseTentativa, setPurchaseTentativa] = useState(0);
+  const [debugMeta, setDebugMeta] = useState(false);
+  const [debugPurchase, setDebugPurchase] = useState("aguardando pedido pago");
+
+  useEffect(() => {
+    setDebugMeta(
+      new URLSearchParams(window.location.search).get("debugMeta") === "1"
+    );
+  }, []);
 
   // Consulta o pedido até a música ficar pronta, dar erro ou pagar.
   useEffect(() => {
@@ -98,15 +107,26 @@ export default function ResultadoMusica({
     if (statusPagamento === "pago" && pacotePago && !purchaseRef.current) {
       purchaseRef.current = true;
       const pacote = obterPacote(pacotePago);
-      // Só trava depois que o fbq aceita; se falhar, libera para a
-      // próxima consulta do polling tentar de novo.
+      setDebugPurchase(`disparando Purchase (${pacote.nome})...`);
+      // Só trava depois que o fbq aceita. Se falhar, agenda nova
+      // tentativa: o polling repete os mesmos valores de estado e,
+      // sem mudar uma dependência, este efeito não rodaria de novo.
       rastrearPurchaseMeta(pedidoId, pacote.centavos / 100, pacote.nome).then(
         (disparou) => {
-          if (!disparou) purchaseRef.current = false;
+          if (disparou) {
+            setDebugPurchase("Purchase entregue ao Pixel real (fbq.callMethod)");
+          } else {
+            purchaseRef.current = false;
+            setDebugPurchase("Pixel real não carregou; nova tentativa em 5s");
+            setTimeout(
+              () => setPurchaseTentativa((atual) => atual + 1),
+              5000
+            );
+          }
         }
       );
     }
-  }, [status, statusPagamento, pacotePago, pedidoId]);
+  }, [status, statusPagamento, pacotePago, pedidoId, purchaseTentativa]);
 
   async function tentarNovamente() {
     setTentando(true);
@@ -260,6 +280,21 @@ export default function ResultadoMusica({
         padding: 40,
       }}
     >
+      {debugMeta && (
+        <p
+          style={{
+            background: "#1b1b1b",
+            border: "1px solid #D4AF37",
+            borderRadius: 12,
+            color: "#fff",
+            padding: "12px 16px",
+            textAlign: "center",
+          }}
+        >
+          Debug Meta: {debugPurchase} · pagamento: {statusPagamento} ·
+          pacote: {pacotePago || "—"}
+        </p>
+      )}
       <div style={{ textAlign: "center", marginBottom: 30 }}>
         <FaMusic size={42} color="#D4AF37" style={{ marginBottom: 15 }} />
         <h2 style={{ color: "#D4AF37", fontSize: 32, marginBottom: 10 }}>
