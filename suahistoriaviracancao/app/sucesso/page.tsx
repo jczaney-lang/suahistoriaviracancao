@@ -1,13 +1,24 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import CarregandoMusica from "@/app/components/CarregandoMusica";
+import { lerUltimoPedido } from "@/lib/pacote-escolhido";
 
 function ConteudoSucesso() {
   const searchParams = useSearchParams();
 
-  const pedidoId = searchParams.get("pedidoId");
+  const pedidoIdUrl = searchParams.get("pedidoId");
+  const [pedidoId, setPedidoId] = useState(pedidoIdUrl);
+
+  // Checkout fechado/reaberto sem o id na URL: recupera o último
+  // pedido guardado neste navegador em vez de perder a compra.
+  useEffect(() => {
+    if (!pedidoIdUrl) {
+      const salvo = lerUltimoPedido();
+      if (salvo) setPedidoId(salvo);
+    }
+  }, [pedidoIdUrl]);
 
   if (!pedidoId) {
     return (
@@ -105,7 +116,7 @@ function ConteudoSucesso() {
           </p>
         </div>
 
-        <CarregandoMusica pedidoId={pedidoId} />
+        <CarregandoMusica pedidoId={pedidoId} aguardarPagamento />
       </div>
     </main>
   );

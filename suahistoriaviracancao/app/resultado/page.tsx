@@ -3,11 +3,20 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ResultadoMusica from "@/app/components/ResultadoMusica";
+import { lerUltimoPedido } from "@/lib/pacote-escolhido";
 
 function ConteudoResultado() {
   const searchParams = useSearchParams();
 
-  const pedidoId = searchParams.get("pedidoId");
+  const pedidoIdUrl = searchParams.get("pedidoId");
+  const [pedidoId, setPedidoId] = useState(pedidoIdUrl);
+
+  useEffect(() => {
+    if (!pedidoIdUrl) {
+      const salvo = lerUltimoPedido();
+      if (salvo) setPedidoId(salvo);
+    }
+  }, [pedidoIdUrl]);
 
   const [pedido, setPedido] = useState<any>(null);
   const [erro, setErro] = useState("");

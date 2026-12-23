@@ -77,7 +77,7 @@ export async function POST(req: Request) {
         },
       ],
       success_url: `${origem}/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origem}/resultado?pedidoId=${pedidoId}`,
+      cancel_url: `${origem}/resultado?pedidoId=${pedidoId}&pacote=${pacote.id}`,
     };
 
     let session: Stripe.Checkout.Session;

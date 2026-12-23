@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FaLock, FaMusic } from "react-icons/fa";
 import ResultadoMusica from "./ResultadoMusica";
 import CarregandoMusica from "./CarregandoMusica";
+import { obterPacote, type PacoteId } from "@/lib/preco";
+import {
+  EVENTO_PACOTE,
+  lerPacoteEscolhido,
+  lerUltimoPedido,
+  salvarUltimoPedido,
+} from "@/lib/pacote-escolhido";
 
 const inputStyle: React.CSSProperties = {
   width: "100%",
@@ -49,6 +56,20 @@ export default function Formulario() {
   const [carregando, setCarregando] = useState(false);
   const [pedidoId, setPedidoId] = useState("");
   const [statusGeracao, setStatusGeracao] = useState("");
+  const [pacoteEscolhido, setPacoteEscolhido] = useState<PacoteId>("essencial");
+  const [ultimoPedido, setUltimoPedido] = useState("");
+
+  useEffect(() => {
+    const atualizar = () => setPacoteEscolhido(lerPacoteEscolhido());
+    atualizar();
+    setUltimoPedido(lerUltimoPedido());
+    window.addEventListener(EVENTO_PACOTE, atualizar);
+    window.addEventListener("focus", atualizar);
+    return () => {
+      window.removeEventListener(EVENTO_PACOTE, atualizar);
+      window.removeEventListener("focus", atualizar);
+    };
+  }, []);
 
   async function enviarPedido(e: React.FormEvent) {
     e.preventDefault();
@@ -128,6 +149,7 @@ export default function Formulario() {
       setLetra(resultado.letra || "");
       setPreviewUrl(resultado.preview_url || "");
       setPedidoId(resultado.pedido_id || "");
+      salvarUltimoPedido(resultado.pedido_id || "");
       setStatusGeracao(resultado.status || "gerando");
     } catch (error) {
       console.error("ERRO AO ENVIAR PEDIDO:", error);
@@ -212,6 +234,42 @@ export default function Formulario() {
             boxShadow: "0 25px 60px rgba(0,0,0,.45)",
           }}
         >
+          <div
+            style={{
+              background: "#1b1b1b",
+              border: "2px solid #D4AF37",
+              borderRadius: 16,
+              padding: "18px 22px",
+              marginBottom: 25,
+              textAlign: "center",
+              lineHeight: 1.7,
+            }}
+          >
+            <strong style={{ color: "#D4AF37", fontSize: 19 }}>
+              ✓ Pacote {obterPacote(pacoteEscolhido).nome} —{" "}
+              {obterPacote(pacoteEscolhido).formatado}
+            </strong>
+            <br />
+            <span style={{ color: "#ccc" }}>
+              Ele continua selecionado depois da prévia. Você só paga se
+              gostar e pode trocar antes de pagar.{" "}
+              <a href="#pacotes" style={{ color: "#D4AF37", fontWeight: 700 }}>
+                Trocar pacote
+              </a>
+            </span>
+            {ultimoPedido && !letra && (
+              <>
+                <br />
+                <a
+                  href={`/resultado?pedidoId=${ultimoPedido}`}
+                  style={{ color: "#D4AF37", fontWeight: 700 }}
+                >
+                  Continuar meu último pedido →
+                </a>
+              </>
+            )}
+          </div>
+
           <form
             onSubmit={enviarPedido}
             style={{
@@ -594,6 +652,7 @@ export default function Formulario() {
               previewUrl={previewUrl}
               pedidoId={pedidoId}
               statusInicial={statusGeracao}
+              pacoteInicial={pacoteEscolhido}
             />
           )}
         </div>

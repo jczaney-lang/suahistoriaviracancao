@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { FaCopy, FaMusic } from "react-icons/fa";
 import { PACOTES, obterPacote, type PacoteId } from "@/lib/preco";
 import { rastrearEventoMeta, rastrearPurchaseMeta } from "@/lib/meta-pixel";
+import {
+  lerPacoteEscolhido,
+  salvarPacoteEscolhido,
+  salvarUltimoPedido,
+} from "@/lib/pacote-escolhido";
 
 type Props = {
   letra: string;
   previewUrl: string;
   pedidoId: string;
   statusInicial?: string;
+  pacoteInicial?: PacoteId;
 };
 
 export default function ResultadoMusica({
@@ -17,6 +23,7 @@ export default function ResultadoMusica({
   previewUrl,
   pedidoId,
   statusInicial,
+  pacoteInicial,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [bloqueado, setBloqueado] = useState(false);
@@ -26,8 +33,10 @@ export default function ResultadoMusica({
   const [status, setStatus] = useState(statusInicial || "gerando");
   const [erro, setErro] = useState("");
   const [tentando, setTentando] = useState(false);
-  // Escolha do pacote na tela de desbloqueio (Essencial pré-selecionado).
-  const [pacoteSelecionado, setPacoteSelecionado] = useState<PacoteId>("essencial");
+  // Escolha herdada da home/formulário; Essencial só se nada foi
+  // escolhido antes. Trocar aqui atualiza a escolha guardada.
+  const [pacoteSelecionado, setPacoteSelecionado] =
+    useState<PacoteId>(pacoteInicial || "essencial");
   const [pagando, setPagando] = useState(false);
   const [pacotePago, setPacotePago] = useState<PacoteId | null>(null);
   const [audio2Url, setAudio2Url] = useState("");
@@ -43,7 +52,19 @@ export default function ResultadoMusica({
   const [debugMeta, setDebugMeta] = useState(false);
   const [debugPurchase, setDebugPurchase] = useState("aguardando pedido pago");
 
+  const presenteRef = useRef<HTMLDivElement>(null);
+  const rolouPresenteRef = useRef(false);
+
   useEffect(() => {
+    if (pedidoId) salvarUltimoPedido(pedidoId);
+    if (!pacoteInicial) {
+      const daUrl = new URLSearchParams(window.location.search).get("pacote");
+      setPacoteSelecionado(
+        daUrl === "completo" || daUrl === "presente" || daUrl === "essencial"
+          ? daUrl
+          : lerPacoteEscolhido()
+      );
+    }
     setDebugMeta(
       new URLSearchParams(window.location.search).get("debugMeta") === "1"
     );
@@ -129,6 +150,25 @@ export default function ResultadoMusica({
       );
     }
   }, [status, statusPagamento, pacotePago, pedidoId, purchaseTentativa]);
+
+  // Retorno do checkout do Presente: leva direto ao formulário de
+  // foto/mensagem, que antes ficava escondido no fim da página e
+  // o cliente voltava ao topo sem ver.
+  useEffect(() => {
+    if (
+      statusPagamento === "pago" &&
+      pacotePago === "presente" &&
+      !rolouPresenteRef.current &&
+      (new URLSearchParams(window.location.search).get("presente") === "1" ||
+        window.location.hash === "#presente")
+    ) {
+      rolouPresenteRef.current = true;
+      setTimeout(
+        () => presenteRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+        350
+      );
+    }
+  }, [statusPagamento, pacotePago]);
 
   async function tentarNovamente() {
     setTentando(true);
@@ -237,6 +277,8 @@ export default function ResultadoMusica({
       });
       const dados = await resposta.json();
       if (dados.url) {
+        salvarPacoteEscolhido(pacoteSelecionado);
+        salvarUltimoPedido(pedidoId);
         const pacote = obterPacote(pacoteSelecionado);
         rastrearEventoMeta("InitiateCheckout", {
           content_name: `Pacote ${pacote.nome}`,
@@ -296,6 +338,48 @@ export default function ResultadoMusica({
           Debug Meta: {debugPurchase} · pagamento: {statusPagamento} ·
           pacote: {pacotePago || "—"}
         </p>
+      )}
+      {statusPagamento === "pago" && pacotePago === "presente" && (
+        <div
+          style={{
+            background: "#2a2210",
+            border: "2px solid #D4AF37",
+            borderRadius: 16,
+            padding: "20px 22px",
+            marginBottom: 30,
+            textAlign: "center",
+            lineHeight: 1.7,
+          }}
+        >
+          <strong style={{ color: "#D4AF37", fontSize: 21 }}>
+            🎁 Falta só montar seu presente
+          </strong>
+          <br />
+          <span style={{ color: "#eee" }}>
+            Escolha a foto e escreva a mensagem para gerar o link de
+            compartilhamento. A segunda versão aparece nesta mesma página.
+          </span>
+          <br />
+          <button
+            type="button"
+            onClick={() =>
+              presenteRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+            style={{
+              marginTop: 14,
+              padding: "14px 26px",
+              background: "#D4AF37",
+              color: "#111",
+              border: "none",
+              borderRadius: 12,
+              fontWeight: 800,
+              fontSize: 17,
+              cursor: "pointer",
+            }}
+          >
+            Enviar foto e mensagem ↓
+          </button>
+        </div>
       )}
       <div style={{ textAlign: "center", marginBottom: 30 }}>
         <FaMusic size={42} color="#D4AF37" style={{ marginBottom: 15 }} />
@@ -435,7 +519,10 @@ export default function ResultadoMusica({
                       <button
                         key={pacote.id}
                         type="button"
-                        onClick={() => setPacoteSelecionado(pacote.id)}
+                        onClick={() => {
+                          setPacoteSelecionado(pacote.id);
+                          salvarPacoteEscolhido(pacote.id);
+                        }}
                         style={{
                           width: "100%",
                           padding: "18px 20px",
@@ -615,7 +702,10 @@ export default function ResultadoMusica({
 
                 {pacotePago === "presente" && (
                   <div
+                    id="presente"
+                    ref={presenteRef}
                     style={{
+                      scrollMarginTop: 20,
                       marginTop: 35,
                       background: "#151515",
                       border: "1px solid rgba(212,175,55,.35)",

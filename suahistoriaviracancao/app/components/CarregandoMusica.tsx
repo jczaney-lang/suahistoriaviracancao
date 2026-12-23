@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { obterPacote } from "@/lib/preco";
 import { rastrearPurchaseMeta } from "@/lib/meta-pixel";
+import { salvarUltimoPedido } from "@/lib/pacote-escolhido";
 
 const etapas = [
   "✨ Lendo sua história...",
@@ -12,12 +13,12 @@ const etapas = [
   "🎵 Finalizando sua música...",
 ];
 
-type Props = { pedidoId: string };
+type Props = { pedidoId: string; aguardarPagamento?: boolean };
 
 // Tela pós-pagamento: consulta o pedido até a música ficar pronta.
 // A consulta ao servidor já atualiza o status na Mureka; aqui não há
 // espera longa nem exposição da URL do áudio.
-export default function CarregandoMusica({ pedidoId }: Props) {
+export default function CarregandoMusica({ pedidoId, aguardarPagamento }: Props) {
   const [indice, setIndice] = useState(0);
   const [erro, setErro] = useState(false);
   const [demorando, setDemorando] = useState(false);
@@ -25,6 +26,7 @@ export default function CarregandoMusica({ pedidoId }: Props) {
 
   useEffect(() => {
     if (!pedidoId) return;
+    salvarUltimoPedido(pedidoId);
     let ativo = true;
     const inicio = Date.now();
 
@@ -59,9 +61,21 @@ export default function CarregandoMusica({ pedidoId }: Props) {
           if (!ativo) return;
         }
 
-        if (pedido.musica_pronta) {
+        // No retorno do checkout, só sai daqui com o pagamento
+        // confirmado pelo servidor: antes redirecionava com a
+        // música pronta mesmo sem o webhook ter marcado "pago",
+        // e o cliente caía no topo de /resultado sem ver a
+        // segunda versão nem o formulário do presente.
+        if (
+          pedido.musica_pronta &&
+          (!aguardarPagamento || pedido.pagamento_status === "pago")
+        ) {
           finalizadoRef.current = true;
-          window.location.href = `/resultado?pedidoId=${pedidoId}`;
+          const presente =
+            pedido.pagamento_status === "pago" && pedido.pacote === "presente"
+              ? "&presente=1"
+              : "";
+          window.location.href = `/resultado?pedidoId=${pedidoId}${presente}`;
           return;
         }
         if (pedido.status === "erro") setErro(true);
@@ -77,7 +91,7 @@ export default function CarregandoMusica({ pedidoId }: Props) {
       clearInterval(intervalo);
       clearInterval(intervaloEtapas);
     };
-  }, [pedidoId]);
+  }, [pedidoId, aguardarPagamento]);
 
   return (
     <div
@@ -97,7 +111,9 @@ export default function CarregandoMusica({ pedidoId }: Props) {
       <p style={{ color: "#ddd", fontSize: 20, minHeight: 35 }}>
         {erro
           ? "Não se preocupe: seu pagamento está registrado. Toque abaixo para tentar de novo ou fale com a gente no WhatsApp 24 99825-3606."
-          : etapas[indice]}
+          : aguardarPagamento
+            ? "Confirmando seu pagamento e liberando tudo que você comprou..."
+            : etapas[indice]}
       </p>
 
       {!erro && (

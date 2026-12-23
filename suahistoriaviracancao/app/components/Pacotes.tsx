@@ -1,9 +1,31 @@
-import { PACOTES } from "@/lib/preco";
+"use client";
 
-// Seção de preços da página inicial: os três pacotes visíveis antes
-// do formulário. A escolha de verdade acontece na tela de
-// resultado, depois de ouvir a prévia, com o Essencial pré-selecionado.
+import { useEffect, useState } from "react";
+import { PACOTES, type PacoteId } from "@/lib/preco";
+import {
+  EVENTO_PACOTE,
+  lerPacoteEscolhido,
+  salvarPacoteEscolhido,
+} from "@/lib/pacote-escolhido";
+
+// Seção de preços da página inicial. Clicar num pacote guarda a
+// escolha neste navegador: ela chega marcada no formulário e na
+// tela de desbloqueio, onde ainda pode ser trocada.
 export default function Pacotes() {
+  const [escolhido, setEscolhido] = useState<PacoteId>("essencial");
+
+  useEffect(() => {
+    setEscolhido(lerPacoteEscolhido());
+    const aoMudar = () => setEscolhido(lerPacoteEscolhido());
+    window.addEventListener(EVENTO_PACOTE, aoMudar);
+    return () => window.removeEventListener(EVENTO_PACOTE, aoMudar);
+  }, []);
+
+  function escolher(pacote: PacoteId) {
+    setEscolhido(pacote);
+    salvarPacoteEscolhido(pacote);
+  }
+
   return (
     <section
       id="pacotes"
@@ -28,8 +50,9 @@ export default function Pacotes() {
             marginBottom: 50,
           }}
         >
-          Você lê a letra e ouve a prévia grátis. Só paga se gostar, no
-          Pix ou cartão, e escolhe o pacote na hora de desbloquear.
+          Toque no pacote que você quer: ele fica marcado e continua
+          selecionado até o desbloqueio. Você lê a letra e ouve a
+          prévia grátis; só paga se gostar, no Pix ou cartão.
         </p>
 
         <div
@@ -45,15 +68,21 @@ export default function Pacotes() {
               key={pacote.id}
               id={`pacote-${pacote.id}`}
               tabIndex={-1}
+              onClick={() => escolher(pacote.id)}
               style={{
                 scrollMarginTop: 24,
                 flex: "1 1 280px",
                 maxWidth: 340,
                 background: "#151515",
                 border:
-                  pacote.id === "presente"
-                    ? "2px solid #D4AF37"
+                  escolhido === pacote.id
+                    ? "3px solid #D4AF37"
                     : "1px solid rgba(212,175,55,.25)",
+                boxShadow:
+                  escolhido === pacote.id
+                    ? "0 0 0 4px rgba(212,175,55,.18)"
+                    : "none",
+                cursor: "pointer",
                 borderRadius: 20,
                 padding: "35px 30px",
                 display: "flex",
@@ -81,6 +110,7 @@ export default function Pacotes() {
               </ul>
               <a
                 href="#pedido"
+                onClick={() => escolher(pacote.id)}
                 style={{
                   marginTop: "auto",
                   textAlign: "center",
@@ -92,7 +122,9 @@ export default function Pacotes() {
                   fontWeight: 700,
                 }}
               >
-                Criar minha música
+                {escolhido === pacote.id
+                  ? `✓ Pacote ${pacote.nome} escolhido — criar minha música`
+                  : `Escolher ${pacote.nome} e criar minha música`}
               </a>
             </div>
           ))}
