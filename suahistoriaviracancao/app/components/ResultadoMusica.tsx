@@ -114,7 +114,9 @@ export default function ResultadoMusica({
       rastrearPurchaseMeta(pedidoId, pacote.centavos / 100, pacote.nome).then(
         (disparou) => {
           if (disparou) {
-            setDebugPurchase("Purchase entregue ao Pixel real (fbq.callMethod)");
+            setDebugPurchase(
+              "Purchase entregue aos dois Pixels (novo + antigo da Ana Paula)"
+            );
           } else {
             purchaseRef.current = false;
             setDebugPurchase("Pixel real não carregou; nova tentativa em 5s");

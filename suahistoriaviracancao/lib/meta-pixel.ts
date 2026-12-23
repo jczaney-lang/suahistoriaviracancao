@@ -1,7 +1,20 @@
-// Meta Pixel (navegador). O ID é público; pode ser trocado pela
-// variável NEXT_PUBLIC_META_PIXEL_ID na Vercel sem mudar código.
+// Meta Pixel (navegador). IDs são públicos. Durante a transição,
+// o site alimenta os dois datasets: o novo e o antigo da conta da
+// Ana Paula. NEXT_PUBLIC_META_PIXEL_IDS aceita IDs separados por
+// vírgula; sem ela, usa os dois abaixo. META_PIXEL_ID continua
+// sendo o dataset principal (CAPI/servidor).
 export const META_PIXEL_ID =
   process.env.NEXT_PUBLIC_META_PIXEL_ID || "3021448741561815";
+export const META_PIXEL_ID_ANTIGO = "941774011688224";
+export const META_PIXEL_IDS = Array.from(
+  new Set(
+    (process.env.NEXT_PUBLIC_META_PIXEL_IDS ||
+      `${META_PIXEL_ID},${META_PIXEL_ID_ANTIGO}`)
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean)
+  )
+);
 
 type DadosEvento = Record<string, unknown>;
 
@@ -39,10 +52,18 @@ export function rastrearEventoMeta(
   if (typeof window === "undefined" || typeof window.fbq !== "function") {
     return false;
   }
-  if (eventId) {
-    window.fbq("track", evento, dados, { eventID: eventId });
-  } else {
-    window.fbq("track", evento, dados);
+  // trackSingle por dataset: mesmo evento e mesmo eventID em cada
+  // pixel. A deduplicação do Meta é por dataset, então o eventID
+  // igual não cancela um pixel contra o outro; ele deduplica o
+  // navegador contra o CAPI dentro de cada dataset.
+  for (const pixelId of META_PIXEL_IDS) {
+    if (eventId) {
+      window.fbq("trackSingle", pixelId, evento, dados, {
+        eventID: eventId,
+      });
+    } else {
+      window.fbq("trackSingle", pixelId, evento, dados);
+    }
   }
   return true;
 }
@@ -63,8 +84,11 @@ export async function rastrearEventoMetaComRetry(
   return false;
 }
 
-// Purchase uma vez por pedido neste navegador. A chave é v3 porque
-// a v2 era gravada com o evento apenas enfileirado no stub do
+// Purchase uma vez por pedido neste navegador. A chave é v4 porque
+// a v3 só alimentava o pixel novo; pedidos já travados na v3
+// precisam disparar uma vez para o pixel antigo ao reabrir (o novo
+// deduplica pelo mesmo eventID). A v2 era gravada com o evento
+// apenas enfileirado no stub do
 // Pixel, antes de fbevents.js carregar — se a página trocava, a
 // fila se perdia e a trava impedia tentar de novo. Pedidos pagos
 // na época do bug disparam ao reabrir a página. O eventID é o
@@ -77,7 +101,7 @@ export async function rastrearPurchaseMeta(
   nomePacote: string
 ): Promise<boolean> {
   if (typeof window === "undefined" || !pedidoId) return false;
-  const chave = `meta-purchase-v3-${pedidoId}`;
+  const chave = `meta-purchase-v4-${pedidoId}`;
   try {
     if (window.localStorage.getItem(chave)) return true;
   } catch {
