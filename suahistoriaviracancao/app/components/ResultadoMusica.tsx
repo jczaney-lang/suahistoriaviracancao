@@ -29,7 +29,7 @@ export default function ResultadoMusica({
   // Escolha do pacote na tela de desbloqueio (Essencial pré-selecionado).
   const [pacoteSelecionado, setPacoteSelecionado] = useState<PacoteId>("essencial");
   const [pagando, setPagando] = useState(false);
-  const [pacotePago, setPacotePago] = useState<PacoteId>("essencial");
+  const [pacotePago, setPacotePago] = useState<PacoteId | null>(null);
   const [audio2Url, setAudio2Url] = useState("");
   const [audio2Status, setAudio2Status] = useState("");
   const [presenteLink, setPresenteLink] = useState("");
@@ -58,8 +58,11 @@ export default function ResultadoMusica({
         setStatusPagamento(pedido.pagamento_status || "pendente");
         if (pedido.preview_url) setPrevia(pedido.preview_url);
         if (pedido.audio_url) setAudioUrl(pedido.audio_url);
-        if (pedido.pagamento_status === "pago" && pedido.pacote) {
-          setPacotePago(pedido.pacote);
+        if (pedido.pagamento_status === "pago") {
+          // Pacote confirmado pelo servidor; pedidos antigos sem
+          // pacote são Essencial. Só depois disso o Purchase pode
+          // disparar, para não sair com valor errado.
+          setPacotePago(pedido.pacote || "essencial");
         }
         setAudio2Url(pedido.audio2_url || "");
         setAudio2Status(pedido.audio2_status || "");
@@ -92,7 +95,7 @@ export default function ResultadoMusica({
         value: obterPacote("essencial").centavos / 100,
       }, `viewcontent-${pedidoId}`);
     }
-    if (statusPagamento === "pago" && !purchaseRef.current) {
+    if (statusPagamento === "pago" && pacotePago && !purchaseRef.current) {
       purchaseRef.current = true;
       const pacote = obterPacote(pacotePago);
       // Só trava depois que o fbq aceita; se falhar, libera para a
@@ -472,7 +475,7 @@ export default function ResultadoMusica({
             {pago && (
               <div style={{ width: "100%", maxWidth: 650, textAlign: "center" }}>
                 <p style={{ color: "#D4AF37", fontWeight: 700, fontSize: 18 }}>
-                  Pacote {obterPacote(pacotePago).nome} desbloqueado 🎉
+                  Pacote {obterPacote(pacotePago || "essencial").nome} desbloqueado 🎉
                 </p>
                 <a
                   href={`/api/pedidos/${pedidoId}/download`}
@@ -501,7 +504,7 @@ export default function ResultadoMusica({
                   <p style={{ color: "#ccc", lineHeight: 1.7 }}>{avisoDownload}</p>
                 )}
 
-                {pacotePago !== "essencial" && (
+                {pacotePago && pacotePago !== "essencial" && (
                   <div style={{ marginTop: 25 }}>
                     <h3 style={{ color: "#D4AF37" }}>Segunda versão</h3>
                     {audio2Url ? (

@@ -5,10 +5,26 @@ export const META_PIXEL_ID =
 
 type DadosEvento = Record<string, unknown>;
 
+type Fbq = {
+  (...args: unknown[]): void;
+  // Só existe depois que fbevents.js carrega de verdade. Antes
+  // disso, fbq é apenas o stub que enfileira chamadas — e a fila
+  // se perde se a página trocar antes do script chegar.
+  callMethod?: (...args: unknown[]) => void;
+};
+
 declare global {
   interface Window {
-    fbq?: (...args: unknown[]) => void;
+    fbq?: Fbq;
   }
+}
+
+function pixelRealCarregado(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.fbq === "function" &&
+    typeof window.fbq.callMethod === "function"
+  );
 }
 
 // Retorna true só se o fbq existia e recebeu a chamada. Antes, o
@@ -47,24 +63,39 @@ export async function rastrearEventoMetaComRetry(
   return false;
 }
 
-// Purchase uma vez por pedido neste navegador. A chave é v2 porque
-// a v1 era gravada mesmo sem o evento sair; pedidos pagos na época
-// do bug disparam ao reabrir a página. O eventID é o mesmo do CAPI
-// (purchase-<pedidoId>), então o Meta deduplica se os dois chegarem.
-// A trava só é gravada DEPOIS de o fbq aceitar a chamada.
+// Purchase uma vez por pedido neste navegador. A chave é v3 porque
+// a v2 era gravada com o evento apenas enfileirado no stub do
+// Pixel, antes de fbevents.js carregar — se a página trocava, a
+// fila se perdia e a trava impedia tentar de novo. Pedidos pagos
+// na época do bug disparam ao reabrir a página. O eventID é o
+// mesmo do CAPI (purchase-<pedidoId>), então o Meta deduplica se
+// os dois chegarem. A trava só é gravada DEPOIS de o Pixel real
+// (fbq.callMethod) receber a chamada.
 export async function rastrearPurchaseMeta(
   pedidoId: string,
   valor: number,
   nomePacote: string
 ): Promise<boolean> {
   if (typeof window === "undefined" || !pedidoId) return false;
-  const chave = `meta-purchase-v2-${pedidoId}`;
+  const chave = `meta-purchase-v3-${pedidoId}`;
   try {
     if (window.localStorage.getItem(chave)) return true;
   } catch {
     // localStorage indisponível: segue e confia no eventID.
   }
-  const disparou = await rastrearEventoMetaComRetry(
+  // Aguarda o Pixel real carregar (fbq.callMethod), não só o stub
+  // que enfileira. Sem isso, o evento pode morrer na fila quando a
+  // página redireciona logo após o retorno do Stripe.
+  let pixelPronto = false;
+  for (let i = 0; i < 40; i++) {
+    if (pixelRealCarregado()) {
+      pixelPronto = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  if (!pixelPronto) return false;
+  const disparou = rastrearEventoMeta(
     "Purchase",
     {
       content_name: `Pacote ${nomePacote}`,

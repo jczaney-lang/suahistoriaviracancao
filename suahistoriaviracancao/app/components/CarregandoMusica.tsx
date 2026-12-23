@@ -47,14 +47,15 @@ export default function CarregandoMusica({ pedidoId }: Props) {
         // Purchase já na tela de sucesso, assim que o servidor
         // confirma "pago" — antes o evento só existia em
         // /resultado e podia se perder no redirecionamento.
-        // Aguarda o disparo (com retry do fbq) antes de sair.
+        // Aguarda o disparo no Pixel real antes de sair, com teto
+        // curto para não prender o cliente se houver adblock;
+        // /resultado continua como segunda chance (trava v3).
         if (pedido.pagamento_status === "pago") {
           const pacote = obterPacote(pedido.pacote || "essencial");
-          await rastrearPurchaseMeta(
-            pedidoId,
-            pacote.centavos / 100,
-            pacote.nome
-          );
+          await Promise.race([
+            rastrearPurchaseMeta(pedidoId, pacote.centavos / 100, pacote.nome),
+            new Promise((resolve) => setTimeout(resolve, 3500)),
+          ]);
           if (!ativo) return;
         }
 
