@@ -10,6 +10,23 @@ import {
   salvarUltimoPedido,
 } from "@/lib/pacote-escolhido";
 
+type CheckoutEmbutido = {
+  mount: (elemento: HTMLElement) => void;
+  destroy: () => void;
+};
+
+type StripeJs = {
+  initEmbeddedCheckout: (opcoes: {
+    clientSecret: string;
+  }) => Promise<CheckoutEmbutido>;
+};
+
+declare global {
+  interface Window {
+    Stripe?: (publishableKey: string) => StripeJs;
+  }
+}
+
 type Props = {
   letra: string;
   previewUrl: string;
@@ -38,6 +55,9 @@ export default function ResultadoMusica({
   const [pacoteSelecionado, setPacoteSelecionado] =
     useState<PacoteId>(pacoteInicial || "essencial");
   const [pagando, setPagando] = useState(false);
+  const [aguardandoPagamento, setAguardandoPagamento] = useState(false);
+  const checkoutRef = useRef<HTMLDivElement>(null);
+  const checkoutEmbutidoRef = useRef<CheckoutEmbutido | null>(null);
   const [pacotePago, setPacotePago] = useState<PacoteId | null>(null);
   const [audio2Url, setAudio2Url] = useState("");
   const [audio2Status, setAudio2Status] = useState("");
@@ -150,6 +170,18 @@ export default function ResultadoMusica({
       );
     }
   }, [status, statusPagamento, pacotePago, pedidoId, purchaseTentativa]);
+
+  // Pagamento confirmado pelo servidor enquanto o checkout estava
+  // aberto: fecha o checkout embutido e mostra a entrega nesta
+  // mesma página, sem depender do retorno do Stripe.
+  useEffect(() => {
+    if (statusPagamento === "pago" && aguardandoPagamento) {
+      checkoutEmbutidoRef.current?.destroy();
+      checkoutEmbutidoRef.current = null;
+      setAguardandoPagamento(false);
+      setPagando(false);
+    }
+  }, [statusPagamento, aguardandoPagamento]);
 
   // Retorno do checkout do Presente: leva direto ao formulário de
   // foto/mensagem, que antes ficava escondido no fim da página e
@@ -266,8 +298,22 @@ export default function ResultadoMusica({
     }
   }
 
+  async function carregarStripeJs(): Promise<void> {
+    if (window.Stripe) return;
+    await new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://js.stripe.com/v3";
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error("Stripe.js não carregou"));
+      document.head.appendChild(script);
+    });
+  }
+
   async function pagar() {
     setPagando(true);
+    // Reserva uma aba no clique (evita bloqueio de popup no celular)
+    // para o checkout hospedado; no embutido ela é fechada.
+    const abaCheckout = window.open("", "_blank");
     try {
       const resposta = await fetch("/api/stripe/checkout", {
         method: "POST",
@@ -276,25 +322,58 @@ export default function ResultadoMusica({
         body: JSON.stringify({ pedidoId, pacote: pacoteSelecionado }),
       });
       const dados = await resposta.json();
-      if (dados.url) {
-        salvarPacoteEscolhido(pacoteSelecionado);
-        salvarUltimoPedido(pedidoId);
-        const pacote = obterPacote(pacoteSelecionado);
-        rastrearEventoMeta("InitiateCheckout", {
-          content_name: `Pacote ${pacote.nome}`,
-          content_category: "musica-personalizada",
-          currency: "BRL",
-          value: pacote.centavos / 100,
-          num_items: 1,
-        }, `checkout-${pedidoId}-${pacote.id}-${Date.now()}`);
-        window.location.href = dados.url;
-      } else {
+      if (!dados.url && !dados.clientSecret) {
+        abaCheckout?.close();
         alert(dados.error || "Erro ao iniciar pagamento.");
         setPagando(false);
+        return;
       }
+      salvarPacoteEscolhido(pacoteSelecionado);
+      salvarUltimoPedido(pedidoId);
+      const pacote = obterPacote(pacoteSelecionado);
+      rastrearEventoMeta("InitiateCheckout", {
+        content_name: `Pacote ${pacote.nome}`,
+        content_category: "musica-personalizada",
+        currency: "BRL",
+        value: pacote.centavos / 100,
+        num_items: 1,
+      }, `checkout-${pedidoId}-${pacote.id}-${Date.now()}`);
+      setAguardandoPagamento(true);
+
+      if (dados.clientSecret && dados.publishableKey) {
+        // Embutido: paga sem sair da página de entrega. Ao concluir,
+        // o Stripe volta pelo return_url; e o polling desta página
+        // desbloqueia a música assim que o servidor confirmar.
+        abaCheckout?.close();
+        await carregarStripeJs();
+        if (!window.Stripe || !checkoutRef.current) {
+          throw new Error("Checkout embutido indisponível");
+        }
+        const stripe = window.Stripe(dados.publishableKey);
+        const checkout = await stripe.initEmbeddedCheckout({
+          clientSecret: dados.clientSecret,
+        });
+        checkoutEmbutidoRef.current = checkout;
+        checkout.mount(checkoutRef.current);
+        checkoutRef.current.scrollIntoView({ behavior: "smooth" });
+        setPagando(false);
+        return;
+      }
+
+      // Hospedado (sem chave publicável): abre em outra aba e esta
+      // página fica aguardando; quando o Pix confirmar, ela mesma
+      // desbloqueia a entrega, sem o cliente caçar a setinha.
+      if (abaCheckout) {
+        abaCheckout.location.href = dados.url;
+      } else {
+        window.location.href = dados.url;
+      }
+      setPagando(false);
     } catch {
+      abaCheckout?.close();
       alert("Erro ao conectar ao pagamento. Tente novamente.");
       setPagando(false);
+      setAguardandoPagamento(false);
     }
   }
 
@@ -587,6 +666,32 @@ export default function ResultadoMusica({
                     ? "Abrindo pagamento..."
                     : `🎵 Desbloquear pacote ${obterPacote(pacoteSelecionado).nome} — ${obterPacote(pacoteSelecionado).formatado}`}
                 </button>
+                <p style={{ color: "#ccc", marginTop: 15, lineHeight: 1.7 }}>
+                  Ao pagar no Pix, <strong>não feche esta página</strong>:
+                  assim que o pagamento confirmar, sua música é desbloqueada
+                  aqui mesmo, automaticamente.
+                </p>
+                {aguardandoPagamento && (
+                  <div
+                    style={{
+                      marginTop: 20,
+                      background: "#2a2210",
+                      border: "2px solid #D4AF37",
+                      borderRadius: 14,
+                      padding: "18px 20px",
+                      lineHeight: 1.8,
+                    }}
+                  >
+                    <strong style={{ color: "#D4AF37", fontSize: 19 }}>
+                      ⏳ Aguardando confirmação do pagamento...
+                    </strong>
+                    <br />
+                    Conclua o Pix na tela de pagamento e volte para esta
+                    página. Não precisa procurar botão de retorno: quando
+                    confirmar, o download aparece aqui sozinho.
+                  </div>
+                )}
+                <div ref={checkoutRef} style={{ marginTop: 20 }} />
                 {pacoteSelecionado !== "essencial" && (
                   <p style={{ color: "#999", marginTop: 15, lineHeight: 1.7 }}>
                     A segunda versão é produzida depois que o pagamento

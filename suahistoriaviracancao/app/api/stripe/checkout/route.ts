@@ -76,9 +76,25 @@ export async function POST(req: Request) {
           quantity: 1,
         },
       ],
-      success_url: `${origem}/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origem}/resultado?pedidoId=${pedidoId}&pacote=${pacote.id}`,
     };
+
+    // Checkout embutido na página de entrega: ao concluir o Pix,
+    // o Stripe redireciona pelo return_url e o cliente não fica
+    // preso na tela de confirmação do checkout hospedado.
+    // Exige a chave publicável (não é segredo) na Vercel:
+    // NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY. Sem ela, cai para o
+    // checkout hospedado, que o cliente abre em outra aba enquanto
+    // a página do pedido continua aguardando o pagamento.
+    const publishableKey =
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ||
+      process.env.STRIPE_PUBLISHABLE_KEY;
+    const retorno = `${origem}/sucesso?pedidoId=${pedidoId}&session_id={CHECKOUT_SESSION_ID}`;
+    const apresentacao: Stripe.Checkout.SessionCreateParams = publishableKey
+      ? { ui_mode: "embedded_page", return_url: retorno }
+      : {
+          success_url: retorno,
+          cancel_url: `${origem}/resultado?pedidoId=${pedidoId}&pacote=${pacote.id}`,
+        };
 
     let session: Stripe.Checkout.Session;
     try {
@@ -88,17 +104,23 @@ export async function POST(req: Request) {
       // automaticamente, sem mudar código.
       session = await stripe.checkout.sessions.create({
         ...base,
+        ...apresentacao,
         payment_method_types: ["pix", "card"],
       });
     } catch (error) {
       console.error("Checkout com Pix falhou, tentando só cartão:", String(error));
       session = await stripe.checkout.sessions.create({
         ...base,
+        ...apresentacao,
         payment_method_types: ["card"],
       });
     }
 
-    return NextResponse.json({ url: session.url });
+    return NextResponse.json(
+      publishableKey
+        ? { clientSecret: session.client_secret, publishableKey }
+        : { url: session.url }
+    );
   } catch (error) {
     console.error("Erro no checkout:", String(error));
     return NextResponse.json(
