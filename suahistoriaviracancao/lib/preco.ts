@@ -24,8 +24,8 @@ export const PACOTES: Pacote[] = [
   {
     id: "essencial",
     nome: "Essencial",
-    centavos: 4990,
-    formatado: formatar(4990),
+    centavos: 2990,
+    formatado: formatar(2990),
     resumo: "Sua música completa para baixar e guardar.",
     itens: [
       "1 música personalizada completa",
@@ -36,8 +36,8 @@ export const PACOTES: Pacote[] = [
   {
     id: "completo",
     nome: "Completo",
-    centavos: 7990,
-    formatado: formatar(7990),
+    centavos: 4990,
+    formatado: formatar(4990),
     resumo: "Duas versões da mesma história para você ficar com as duas.",
     itens: [
       "2 versões completas da música",
@@ -48,8 +48,8 @@ export const PACOTES: Pacote[] = [
   {
     id: "presente",
     nome: "Presente",
-    centavos: 11990,
-    formatado: formatar(11990),
+    centavos: 7990,
+    formatado: formatar(7990),
     resumo: "As duas versões numa página de presente para compartilhar.",
     itens: [
       "Tudo do pacote Completo",

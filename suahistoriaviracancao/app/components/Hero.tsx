@@ -61,7 +61,7 @@ export default function Hero() {
         <a
           href="#pacote-essencial"
           className="preco-hero-link"
-          aria-label="Ver o pacote Essencial, a partir de 49 reais e 90 centavos"
+          aria-label="Ver o pacote Essencial, a partir de 29 reais e 90 centavos"
           style={{
             display: "inline-block",
             background: "#d4af37",
