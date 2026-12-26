@@ -5,7 +5,8 @@ export default function Hero() {
     <section
       style={{
         position: "relative",
-        height: "100vh",
+        minHeight: "min(88svh, 760px)",
+        padding: "72px 0 56px",
         backgroundImage: "url('/images/hero.jpg')",
         backgroundSize: "cover",
         backgroundPosition: "center",
@@ -36,9 +37,9 @@ export default function Hero() {
       >
         <h1
           style={{
-            fontSize: "3.5rem",
+            fontSize: "clamp(2rem, 8vw, 3.5rem)",
             fontWeight: "bold",
-            marginBottom: "20px",
+            marginBottom: "14px",
             lineHeight: 1.2,
           }}
         >
@@ -47,10 +48,10 @@ export default function Hero() {
 
         <p
           style={{
-            fontSize: "1.3rem",
+            fontSize: "clamp(1rem, 4vw, 1.3rem)",
             color: "#ddd",
-            marginBottom: "30px",
-            lineHeight: 1.7,
+            marginBottom: "18px",
+            lineHeight: 1.5,
           }}
         >
           Canções personalizadas para eternizar momentos,
@@ -66,9 +67,9 @@ export default function Hero() {
             display: "inline-block",
             background: "#d4af37",
             color: "#111",
-            padding: "16px 36px",
+            padding: "10px 28px",
             borderRadius: "12px",
-            marginBottom: "30px",
+            marginBottom: "16px",
             boxShadow: "0 10px 25px rgba(212,175,55,.35)",
             textDecoration: "none",
             cursor: "pointer",
@@ -86,7 +87,7 @@ export default function Hero() {
 
           <div
             style={{
-              fontSize: "3rem",
+              fontSize: "2.2rem",
               fontWeight: "bold",
               lineHeight: 1.1,
             }}
@@ -98,16 +99,13 @@ export default function Hero() {
 
         <div
           style={{
-            marginBottom: "35px",
-            fontSize: "1.05rem",
-            lineHeight: "2",
+            marginBottom: "18px",
+            fontSize: "1rem",
+            lineHeight: "1.5",
             color: "#f2f2f2",
           }}
         >
-          ✔️ Letra exclusiva<br />
-          ✔️ Produção profissional<br />
-          ✔️ Entrega digital<br />
-          ✔️ Ouça a prévia antes de pagar
+          Prévia grátis de 60s · só paga se gostar · Pix
         </div>
 
         <a
@@ -124,7 +122,7 @@ export default function Hero() {
             transition: "0.3s",
           }}
         >
-          Quero transformar minha história em música
+          Criar minha prévia grátis
         </a>
       </div>
     </section>

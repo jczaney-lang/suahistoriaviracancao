@@ -49,6 +49,9 @@ export default function Formulario() {
   estilo: "",
   voz: "",
   historia: "",
+  comoConheceram: "",
+  momentoMarcante: "",
+  mensagemFinal: "",
 });
 
   const [letra, setLetra] = useState("");
@@ -74,6 +77,45 @@ export default function Formulario() {
   async function enviarPedido(e: React.FormEvent) {
     e.preventDefault();
 
+    if (!formulario.destinatario.trim()) {
+      alert("Informe para quem será a música.");
+      return;
+    }
+
+    if (!formulario.ocasiao.trim()) {
+      alert("Informe a ocasião.");
+      return;
+    }
+
+    if (!formulario.estilo) {
+      alert("Escolha um estilo musical.");
+      return;
+    }
+
+    if (!formulario.voz) {
+      alert("Escolha a voz da música.");
+      return;
+    }
+
+    const historiaGuiada = [
+      formulario.comoConheceram.trim() &&
+        `Como se conheceram: ${formulario.comoConheceram.trim()}`,
+      formulario.momentoMarcante.trim() &&
+        `Momento marcante: ${formulario.momentoMarcante.trim()}`,
+      formulario.mensagemFinal.trim() &&
+        `O que quer dizer: ${formulario.mensagemFinal.trim()}`,
+      formulario.historia.trim(),
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    if (historiaGuiada.length < 60) {
+      alert(
+        "Responda pelo menos duas perguntinhas da história, com uma frase em cada uma. É rapidinho."
+      );
+      return;
+    }
+
     if (formulario.nome.trim().length < 3) {
       alert("Informe seu nome completo.");
       return;
@@ -95,33 +137,6 @@ export default function Formulario() {
       return;
     }
 
-    if (!formulario.destinatario.trim()) {
-      alert("Informe para quem será a música.");
-      return;
-    }
-
-    if (!formulario.ocasiao.trim()) {
-      alert("Informe a ocasião.");
-      return;
-    }
-
-    if (!formulario.estilo) {
-      alert("Escolha um estilo musical.");
-      return;
-    }
-
-    if (!formulario.voz) {
-      alert("Escolha a voz da música.");
-      return;
-    }
-
-    if (formulario.historia.trim().length < 150) {
-      alert(
-        "Conte um pouco mais da história. Ela deve ter no mínimo 150 caracteres."
-      );
-      return;
-    }
-
     setCarregando(true);
     setLetra("");
     setPreviewUrl("");
@@ -132,7 +147,7 @@ export default function Formulario() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formulario),
+        body: JSON.stringify({ ...formulario, historia: historiaGuiada }),
       });
 
       const resultado = await resposta.json();
@@ -278,71 +293,6 @@ export default function Formulario() {
             }}
           >
             {/* ========================= */}
-            {/* DADOS DO COMPRADOR */}
-            {/* ========================= */}
-
-            <div>
-              <h3
-                style={{
-                  color: "#D4AF37",
-                  marginBottom: "8px",
-                }}
-              >
-                Seus dados
-              </h3>
-
-              <p
-                style={{
-                  color: "#999",
-                  marginTop: 0,
-                  marginBottom: "15px",
-                }}
-              >
-                Usaremos esses dados apenas para contato e
-                acompanhamento do pedido.
-              </p>
-            </div>
-
-            <input
-              type="text"
-              placeholder="Seu nome completo"
-              value={formulario.nome}
-              onChange={(e) =>
-                setFormulario({
-                  ...formulario,
-                  nome: e.target.value,
-                })
-              }
-              style={inputStyle}
-            />
-
-            <input
-              type="email"
-              placeholder="Seu melhor e-mail"
-              value={formulario.email}
-              onChange={(e) =>
-                setFormulario({
-                  ...formulario,
-                  email: e.target.value,
-                })
-              }
-              style={inputStyle}
-            />
-
-            <input
-              type="tel"
-              placeholder="WhatsApp"
-              value={formulario.whatsapp}
-              onChange={(e) =>
-                setFormulario({
-                  ...formulario,
-                  whatsapp: e.target.value,
-                })
-              }
-              style={inputStyle}
-            />
-
-            {/* ========================= */}
             {/* SOBRE A MÚSICA */}
             {/* ========================= */}
 
@@ -366,8 +316,7 @@ export default function Formulario() {
                   marginTop: 0,
                 }}
               >
-                Agora conte para quem é a música e como você
-                gostaria que ela fosse.
+                Comece por aqui: para quem é, a ocasião e o estilo.
               </p>
             </div>
 
@@ -426,6 +375,7 @@ export default function Formulario() {
               <div
                 style={{
                   display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
                   gap: "12px",
                 }}
               >
@@ -528,63 +478,122 @@ export default function Formulario() {
             </div>
 
             {/* ========================= */}
-            {/* HISTÓRIA */}
+            {/* HISTÓRIA GUIADA */}
+            {/* ========================= */}
+
+            <div>
+              <h3 style={{ marginBottom: "8px" }}>
+                Conte em 3 perguntinhas
+              </h3>
+              <p style={{ color: "#999", lineHeight: 1.6, marginTop: 0 }}>
+                Uma frase em cada uma já ajuda. Não precisa escrever texto
+                grande.
+              </p>
+            </div>
+
+            <textarea
+              rows={3}
+              placeholder="Como vocês se conheceram? Ex.: nos conhecemos no trabalho em 2015..."
+              value={formulario.comoConheceram}
+              onChange={(e) =>
+                setFormulario({ ...formulario, comoConheceram: e.target.value })
+              }
+              style={{ ...inputStyle, resize: "vertical" }}
+            />
+
+            <textarea
+              rows={3}
+              placeholder="Um momento marcante? Ex.: o nascimento da nossa filha, uma viagem, uma superação..."
+              value={formulario.momentoMarcante}
+              onChange={(e) =>
+                setFormulario({ ...formulario, momentoMarcante: e.target.value })
+              }
+              style={{ ...inputStyle, resize: "vertical" }}
+            />
+
+            <textarea
+              rows={3}
+              placeholder="O que você quer dizer pra essa pessoa? Ex.: obrigado por nunca desistir de nós..."
+              value={formulario.mensagemFinal}
+              onChange={(e) =>
+                setFormulario({ ...formulario, mensagemFinal: e.target.value })
+              }
+              style={{ ...inputStyle, resize: "vertical" }}
+            />
+
+            <textarea
+              rows={3}
+              placeholder="Quer acrescentar apelidos, filhos, sonhos ou outro detalhe? (opcional)"
+              value={formulario.historia}
+              onChange={(e) =>
+                setFormulario({ ...formulario, historia: e.target.value })
+              }
+              style={{ ...inputStyle, resize: "vertical" }}
+            />
+
+            {/* ========================= */}
+            {/* DADOS DO COMPRADOR */}
             {/* ========================= */}
 
             <div>
               <h3
                 style={{
+                  color: "#D4AF37",
                   marginBottom: "8px",
                 }}
               >
-                Conte sua história
+                Para onde enviamos sua prévia
               </h3>
 
               <p
                 style={{
                   color: "#999",
-                  lineHeight: 1.6,
                   marginTop: 0,
+                  marginBottom: "15px",
                 }}
               >
-                Conte como se conheceram, momentos marcantes,
-                apelidos, filhos, sonhos, promessas, superações
-                e tudo aquilo que torna essa história especial.
+                Só no final: usamos para enviar sua prévia e acompanhar o pedido.
               </p>
-
-              <textarea
-                rows={8}
-                placeholder="Escreva aqui a história que você quer transformar em música..."
-                value={formulario.historia}
-                onChange={(e) =>
-                  setFormulario({
-                    ...formulario,
-                    historia: e.target.value,
-                  })
-                }
-                style={{
-                  ...inputStyle,
-                  resize: "vertical",
-                  minHeight: "220px",
-                }}
-              />
-
-              <div
-                style={{
-                  marginTop: "8px",
-                  textAlign: "right",
-                  fontWeight: 600,
-                  color:
-                    formulario.historia.length >= 150
-                      ? "#00C853"
-                      : formulario.historia.length >= 100
-                      ? "#FFC107"
-                      : "#FF5252",
-                }}
-              >
-                {formulario.historia.length} / 150 caracteres
-              </div>
             </div>
+
+            <input
+              type="text"
+              placeholder="Seu nome completo"
+              value={formulario.nome}
+              onChange={(e) =>
+                setFormulario({
+                  ...formulario,
+                  nome: e.target.value,
+                })
+              }
+              style={inputStyle}
+            />
+
+            <input
+              type="email"
+              placeholder="Seu melhor e-mail"
+              value={formulario.email}
+              onChange={(e) =>
+                setFormulario({
+                  ...formulario,
+                  email: e.target.value,
+                })
+              }
+              style={inputStyle}
+            />
+
+            <input
+              type="tel"
+              placeholder="WhatsApp"
+              value={formulario.whatsapp}
+              onChange={(e) =>
+                setFormulario({
+                  ...formulario,
+                  whatsapp: e.target.value,
+                })
+              }
+              style={inputStyle}
+            />
 
             {/* ========================= */}
             {/* BOTÃO */}
@@ -592,29 +601,18 @@ export default function Formulario() {
 
             <button
               type="submit"
-              disabled={
-                formulario.historia.trim().length < 150
-              }
+
               style={{
                 marginTop: "10px",
                 background:
-                  formulario.historia.trim().length >= 150
-                    ? "linear-gradient(135deg,#D4AF37,#F3D36B)"
-                    : "#555",
+                  "linear-gradient(135deg,#D4AF37,#F3D36B)",
                 color: "#111",
                 border: "none",
                 borderRadius: "14px",
                 padding: "20px",
                 fontSize: "20px",
                 fontWeight: 700,
-                cursor:
-                  formulario.historia.trim().length >= 150
-                    ? "pointer"
-                    : "not-allowed",
-                opacity:
-                  formulario.historia.trim().length >= 150
-                    ? 1
-                    : 0.7,
+                cursor: "pointer",
                 display: "flex",
                 justifyContent: "center",
                 alignItems: "center",
@@ -622,7 +620,7 @@ export default function Formulario() {
               }}
             >
               <FaMusic />
-              Quero transformar minha história em música
+              Gerar minha prévia grátis
             </button>
 
             <div
